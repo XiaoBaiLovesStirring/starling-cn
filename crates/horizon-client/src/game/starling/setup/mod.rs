@@ -379,17 +379,9 @@ fn texts(step: &Step) -> (String, String, Option<String>) {
             Some(setup_tr("horizon.foot")),
         ),
         #[cfg(target_os = "android")]
-        Step::Horizon(true) => (
-            setup_tr("horizon.title"),
-            setup_tr("horizon.copied"),
-            None,
-        ),
+        Step::Horizon(true) => (setup_tr("horizon.title"), setup_tr("horizon.copied"), None),
         Step::Start => (setup_tr("title"), tr("setup.intro"), None),
-        Step::Offline => (
-            setup_tr("offline.title"),
-            setup_tr("offline.body"),
-            None,
-        ),
+        Step::Offline => (setup_tr("offline.title"), setup_tr("offline.body"), None),
         Step::Talking(message) => (setup_tr("title"), message.clone(), None),
         Step::AccountForm => (setup_tr("title"), String::new(), None),
         Step::Code { link, .. } => (
@@ -397,11 +389,7 @@ fn texts(step: &Step) -> (String, String, Option<String>) {
             format!("{} {link}", setup_tr("signin.enter_prompt")),
             Some(tr("waiting_browser")),
         ),
-        Step::CheckingFiles => (
-            setup_tr("checking.title"),
-            setup_tr("checking.body"),
-            None,
-        ),
+        Step::CheckingFiles => (setup_tr("checking.title"), setup_tr("checking.body"), None),
         Step::Download(progress) => (
             setup_tr("download.title"),
             setup_tr("download.body"),
@@ -444,7 +432,11 @@ fn texts(step: &Step) -> (String, String, Option<String>) {
                 )
             }),
         ),
-        Step::Unpacking => (setup_tr("preparing.title"), setup_tr("unpacking.body"), None),
+        Step::Unpacking => (
+            setup_tr("preparing.title"),
+            setup_tr("unpacking.body"),
+            None,
+        ),
         Step::Preparing(line) => (
             setup_tr("preparing.title"),
             setup_tr("preparing.body"),
@@ -456,11 +448,7 @@ fn texts(step: &Step) -> (String, String, Option<String>) {
             setup_tr("ready.body"),
             error.clone(),
         ),
-        Step::Done => (
-            setup_tr("starting.title"),
-            setup_tr("starting.body"),
-            None,
-        ),
+        Step::Done => (setup_tr("starting.title"), setup_tr("starting.body"), None),
         Step::Failed(e) | Step::SignInFailed(e) => (setup_tr("failed.title"), e.clone(), None),
     }
 }
@@ -763,7 +751,14 @@ impl Loading {
         };
         ui.rounded(x, y, card_w, card_h, 14.0, card);
         ui.border(x, y, card_w, card_h, 14.0, color::border());
-        ui.text(Face::Semibold, 18.0, x + pad, y + pad, color::text(), &title);
+        ui.text(
+            Face::Semibold,
+            18.0,
+            x + pad,
+            y + pad,
+            color::text(),
+            &title,
+        );
         let mut ty = y + pad + 26.0 + 12.0;
         for line in &lines {
             ui.text(Face::Regular, 14.0, x + pad, ty, color::MUTED, line);
