@@ -433,13 +433,19 @@ def sign(build_tools, aligned, apk, out):
     env = dict(os.environ)
     if not keystore:
         keystore = out / "debug.keystore"
-        env["HORIZON_ANDROID_STORE_PASSWORD"] = env["HORIZON_ANDROID_KEY_PASSWORD"] = "android"
         if not keystore.exists():
+            # A one-off debug key made here: its passwords are "android" whatever the caller passed.
+            env["HORIZON_ANDROID_STORE_PASSWORD"] = env["HORIZON_ANDROID_KEY_PASSWORD"] = "android"
             run(
                 "keytool", "-genkeypair", "-keystore", keystore, "-storepass", "android",
                 "-keypass", "android", "-alias", alias, "-keyalg", "RSA", "-keysize", "2048",
                 "-validity", "10000", "-dname", "CN=Horizon Android debug",
             )
+        else:
+            # A debug keystore supplied by the caller (a CI secret keeps one in target/android):
+            # keep the passwords the caller passed instead of assuming "android".
+            env.setdefault("HORIZON_ANDROID_STORE_PASSWORD", "android")
+            env.setdefault("HORIZON_ANDROID_KEY_PASSWORD", "android")
     apksigner = tool(build_tools, "apksigner")
     run(
         apksigner, "sign", "--ks", keystore, "--ks-key-alias", alias,
