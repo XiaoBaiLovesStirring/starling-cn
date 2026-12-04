@@ -237,11 +237,18 @@ def main():
             takes.append(f"starling:hand_{take}")
     default = {"providers": [{"type": "space", "advances": {" ": 4}},
                              {"type": "bitmap", "file": "minecraft:font/hand_0.png", "height": 10, "ascent": 8,
-                              "chars": letters(0)[1]}],
+                              "chars": letters(0)[1]},
+                             # Chinese (and other non-ASCII) falls back to this TrueType face; the
+                             # handwritten bitmap above has no such glyphs. Noto Sans SC (SIL OFL),
+                             # subset to GB2312 + ASCII.
+                             {"type": "ttf", "file": "minecraft:font/NotoSansSC.ttf",
+                              "size": 11, "oversample": 1.0}],
                "starling:variants": takes}
     path = OUT / "assets" / "minecraft" / "font" / "default.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(default, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    # The bundled CJK face, copied beside the generated sheets.
+    shutil.copyfile(HERE / "NotoSansSC.ttf", path.parent / "NotoSansSC.ttf")
     strings = json.loads((HERE / "strings.json").read_text(encoding="utf-8"))
     path = OUT / "assets" / "minecraft" / "lang" / "en_us.json"
     path.parent.mkdir(parents=True, exist_ok=True)

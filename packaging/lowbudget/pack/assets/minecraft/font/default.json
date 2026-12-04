@@ -19,6 +19,12 @@
     "`abcdefghijklmno",
     "pqrstuvwxyz{|}~\u0000"
    ]
+  },
+  {
+   "type": "ttf",
+   "file": "minecraft:font/NotoSansSC.ttf",
+   "size": 11,
+   "oversample": 1.0
   }
  ],
  "starling:variants": [

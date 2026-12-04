@@ -365,53 +365,46 @@ fn transfer_details(
 }
 
 /// What the step says: title, body, and the line under it.
-fn texts(step: &Step) -> (&'static str, String, Option<String>) {
+fn texts(step: &Step) -> (String, String, Option<String>) {
     match step {
         #[cfg(target_os = "android")]
         Step::Folder(stage) => {
             let [title, body, ..] = super::files_offer::texts(*stage);
-            (title, body.into(), None)
+            (title.to_owned(), body.into(), None)
         }
         #[cfg(target_os = "android")]
         Step::Horizon(false) => (
-            "Coming from Horizon Android?",
-            "Horizon Android is part of Starling now: bring your worlds and resource packs over. \
-             Close Horizon Android first, then, in the folder that opens, tap Use this folder and \
-             Allow."
-                .into(),
-            Some("They are copied: Horizon Android keeps its own.".into()),
+            setup_tr("horizon.title"),
+            setup_tr("horizon.body"),
+            Some(setup_tr("horizon.foot")),
         ),
         #[cfg(target_os = "android")]
         Step::Horizon(true) => (
-            "Coming from Horizon Android?",
-            "Your worlds and resource packs are on their way: the note at the top says what each \
-             one added. Tap Next when they are in."
-                .into(),
+            setup_tr("horizon.title"),
+            setup_tr("horizon.copied"),
             None,
         ),
-        Step::Start => ("Set up Starling", tr("setup.intro"), None),
+        Step::Start => (setup_tr("title"), tr("setup.intro"), None),
         Step::Offline => (
-            "Are you sure?",
-            "You will not be able to play on most servers! We highly recommend signing in with \
-             Microsoft."
-                .into(),
+            setup_tr("offline.title"),
+            setup_tr("offline.body"),
             None,
         ),
-        Step::Talking(message) => ("Set up Starling", message.clone(), None),
-        Step::AccountForm => ("Set up Starling", String::new(), None),
+        Step::Talking(message) => (setup_tr("title"), message.clone(), None),
+        Step::AccountForm => (setup_tr("title"), String::new(), None),
         Step::Code { link, .. } => (
-            "Sign in with Microsoft",
-            format!("On {link}, enter this code:"),
+            setup_tr("signin.title"),
+            format!("{} {link}", setup_tr("signin.enter_prompt")),
             Some(tr("waiting_browser")),
         ),
         Step::CheckingFiles => (
-            "Checking game files",
-            "Checking the version and asset list.".into(),
+            setup_tr("checking.title"),
+            setup_tr("checking.body"),
             None,
         ),
         Step::Download(progress) => (
-            "Downloading the game",
-            "From Mojang's servers, checked file by file.".into(),
+            setup_tr("download.title"),
+            setup_tr("download.body"),
             Some(if let Some(started) = progress.transfer_started {
                 let stalled = progress
                     .last_transfer
@@ -440,8 +433,8 @@ fn texts(step: &Step) -> (&'static str, String, Option<String>) {
             }),
         ),
         Step::Java(done, total, started) => (
-            "Downloading Java",
-            "Java is needed to prepare the game files on this device.".into(),
+            setup_tr("java.title"),
+            setup_tr("java.body"),
             started.map(|started| {
                 format!(
                     "{} of {} MB\n{}",
@@ -451,25 +444,24 @@ fn texts(step: &Step) -> (&'static str, String, Option<String>) {
                 )
             }),
         ),
-        Step::Unpacking => ("Preparing the game", "Unpacking Java.".into(), None),
+        Step::Unpacking => (setup_tr("preparing.title"), setup_tr("unpacking.body"), None),
         Step::Preparing(line) => (
-            "Preparing the game",
-            "This takes a few minutes. Keep Starling open.".into(),
+            setup_tr("preparing.title"),
+            setup_tr("preparing.body"),
             Some(line.clone()),
         ),
         #[cfg(target_os = "android")]
         Step::StartupScreen { error, .. } => (
-            "Starling is ready",
-            "Open the launcher or go straight to the game. Starling remembers your choice. Change it anytime in Settings > Launcher."
-                .into(),
+            setup_tr("ready.title"),
+            setup_tr("ready.body"),
             error.clone(),
         ),
         Step::Done => (
-            "Starting Starling",
-            "The game files are ready.".into(),
+            setup_tr("starting.title"),
+            setup_tr("starting.body"),
             None,
         ),
-        Step::Failed(e) | Step::SignInFailed(e) => ("Something went wrong", e.clone(), None),
+        Step::Failed(e) | Step::SignInFailed(e) => (setup_tr("failed.title"), e.clone(), None),
     }
 }
 
@@ -498,18 +490,18 @@ fn buttons(step: &Step) -> Vec<(String, Action)> {
         }
         #[cfg(target_os = "android")]
         Step::Horizon(false) => vec![
-            literal("Bring them over", Action::Horizon),
-            literal("Skip", Action::HorizonDone),
+            (setup_tr("button.bring_over"), Action::Horizon),
+            (setup_tr("button.skip"), Action::HorizonDone),
         ],
         #[cfg(target_os = "android")]
         Step::Horizon(true) => vec![
-            literal("Next", Action::HorizonDone),
-            literal("Pick the folder again", Action::Horizon),
+            (setup_tr("button.next"), Action::HorizonDone),
+            (setup_tr("button.pick_again"), Action::Horizon),
         ],
         #[cfg(target_os = "android")]
         Step::StartupScreen { .. } => vec![
-            literal("Game", Action::FinishOnboarding(true)),
-            literal("Launcher", Action::FinishOnboarding(false)),
+            (setup_tr("button.game"), Action::FinishOnboarding(true)),
+            (setup_tr("button.launcher"), Action::FinishOnboarding(false)),
         ],
         Step::Start => vec![
             (tr("setup.microsoft"), Action::SignIn),
@@ -528,23 +520,29 @@ fn buttons(step: &Step) -> Vec<(String, Action)> {
         ],
         Step::Talking(_) => vec![(tr("cancel"), Action::CancelSignIn)],
         Step::Failed(_) => vec![
-            literal("Try again", Action::Retry),
+            (setup_tr("button.try_again"), Action::Retry),
             (tr("setup.import"), Action::Pick),
         ],
         Step::SignInFailed(_) => vec![
-            literal("Try again", Action::Retry),
+            (setup_tr("button.try_again"), Action::Retry),
             (tr("back"), Action::AccountBack),
             (tr("setup.offline_title"), Action::Offline),
         ],
         step if waiting(step) => vec![
-            literal("Go fishing", Action::Fish),
-            literal("Settings", Action::Settings),
+            (setup_tr("button.fish"), Action::Fish),
+            (tr("setup_title_settings"), Action::Settings),
         ],
         _ => Vec::new(),
     }
 }
 fn tr(key: &str) -> String {
     horizon_client::lang::get(&format!("starling.account.{key}"))
+}
+
+/// The setup wizard's own strings, under `starling.setup.*` (added so this screen translates;
+/// `en_us.json` carries the English the code used to hardcode).
+fn setup_tr(key: &str) -> String {
+    horizon_client::lang::get(&format!("starling.setup.{key}"))
 }
 
 /// Words of `text` in lines no wider than `max` dp; a word wider than that (a path) is cut where
@@ -765,7 +763,7 @@ impl Loading {
         };
         ui.rounded(x, y, card_w, card_h, 14.0, card);
         ui.border(x, y, card_w, card_h, 14.0, color::border());
-        ui.text(Face::Semibold, 18.0, x + pad, y + pad, color::text(), title);
+        ui.text(Face::Semibold, 18.0, x + pad, y + pad, color::text(), &title);
         let mut ty = y + pad + 26.0 + 12.0;
         for line in &lines {
             ui.text(Face::Regular, 14.0, x + pad, ty, color::MUTED, line);
@@ -874,7 +872,7 @@ impl Loading {
                 rect[0] + rect[2] / 2.0,
                 rect[1] + 9.0,
                 color::text(),
-                "Back",
+                &setup_tr("button.back"),
             );
             drawn[0] = Some((rect, Action::Back));
         }
