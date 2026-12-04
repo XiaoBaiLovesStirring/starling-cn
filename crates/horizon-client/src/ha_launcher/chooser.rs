@@ -35,7 +35,7 @@ impl Launcher {
         let device = if matches!(kind, Kind::Renderer) {
             self.renderer.as_ref().map(|r| {
                 format!(
-                    "GPU: {} / {} {}",
+                    "GPU：{} / {} {}",
                     r.info.name, r.info.driver, r.info.driver_info
                 )
             })
@@ -49,7 +49,7 @@ impl Launcher {
                 let current = option.value(&c.game_settings(&self.home));
                 (
                     option.name(),
-                    "Saved for the selected game instance.",
+                    "已保存 for the selected game instance.",
                     (0..=option.max())
                         .map(|value| (
                             option.choice_name(value).into(),
@@ -61,14 +61,14 @@ impl Launcher {
                 )
             }
             Kind::CacheBudget => (
-                "Reusable RAM cache",
+                "可复用内存缓存",
                 "Decoded sounds (80%) and empty mesh buffers (20%). Recreated at the same quality. Smaller budgets can increase CPU work. Not total RAM/VRAM. Applies on next Play.",
                 [0, 16, 32, 64, 128, 256]
                     .into_iter()
                     .map(|mib| {
                         (
                             if mib == 0 {
-                                "Engine default (80 MiB)".into()
+                                "引擎默认（80 MiB）".into()
                             } else {
                                 format!("{mib} MiB")
                             },
@@ -80,13 +80,13 @@ impl Launcher {
                     .collect(),
             ),
             Kind::WorkerLimit => (
-                "Chunk worker limit",
+                "区块工作线程上限",
                 "Ceiling for generation and meshing workers, not all app threads. Lower values can reduce CPU contention but slow loading. Applies on next Play.",
                 (0..=64u32)
                     .map(|limit| {
                         (
                             if limit == 0 {
-                                "No additional limit".into()
+                                "不额外限制".into()
                             } else {
                                 format!("{limit} worker(s)")
                             },
@@ -98,14 +98,14 @@ impl Launcher {
                     .collect(),
             ),
             Kind::DisplayHz => (
-                "Display refresh rate",
+                "屏幕刷新率",
                 "An Android display preference, not a game FPS cap. Unsupported rates may be ignored.",
                 crate::ha_launcher::device_preferences::DISPLAY_RATES
                     .into_iter()
                     .map(|hz| {
                         (
                             if hz == 0 {
-                                "System default".into()
+                                "系统默认".into()
                             } else {
                                 format!("{hz} Hz")
                             },
@@ -124,11 +124,11 @@ impl Launcher {
                         (
                             format!("{percent}%"),
                             if percent == 100 {
-                                "Native resolution".into()
+                                "原生分辨率".into()
                             } else if percent > 100 {
-                                "Higher 3D rendering resolution".into()
+                                "更高的 3D 渲染分辨率".into()
                             } else {
-                                "Lower 3D rendering resolution".into()
+                                "更低的 3D 渲染分辨率".into()
                             },
                             Action::ChooseRenderScale(crate::ha_launcher::display::RenderScale::new(percent)),
                             current == percent,
@@ -136,19 +136,19 @@ impl Launcher {
                     })
                     .collect();
                 choices.push((
-                    "Custom percentage...".into(),
-                    "Enter a value from 25 to 200".into(),
+                    "自定义百分比…".into(),
+                    "输入 25 到 200 之间的数值".into(),
                     Action::Field("render_scale"),
                     false,
                 ));
                 (
-                    "Client resolution",
-                    "Small screens retain a usable menu size.",
+                    "游戏渲染分辨率",
+                    "小屏幕也能保持可用的菜单尺寸。",
                     choices,
                 )
             }
             Kind::InputHost => (
-                "Input mode",
+                "输入模式",
                 "Mouse mode uses a physical keyboard. Touch mode keeps the Android keyboard.",
                 crate::ha_launcher::catalog::InputHost::ALL
                     .into_iter()
@@ -163,23 +163,23 @@ impl Launcher {
                     .collect(),
             ),
             Kind::Renderer => (
-                "Rendering mode",
+                "渲染模式",
                 "Uses the system GPU driver. Applies on the next game launch.",
                 vec![
                     (
-                        "OpenGL ES / experimental".into(),
+                        "OpenGL ES / 实验性".into(),
                         "For older GPUs. Requires ES 3.0+ and sufficient driver limits.".into(),
                         Action::ChooseRenderer(RendererMode::OpenGl),
                         c.renderer == RendererMode::OpenGl,
                     ),
                     (
-                        "Vulkan / GPU batching".into(),
+                        "Vulkan / GPU 批处理".into(),
                         "Optimized Vulkan pipeline with per-page draw batching and high-throughput chunk streaming.".into(),
                         Action::ChooseRenderer(RendererMode::Vulkan),
                         c.renderer == RendererMode::Vulkan,
                     ),
                     (
-                        "Vulkan / compatibility".into(),
+                        "Vulkan / 兼容模式".into(),
                         "Standard Vulkan rendering path with direct per-section draws."
                             .into(),
                         Action::ChooseRenderer(RendererMode::VulkanCompatibility),
@@ -216,11 +216,11 @@ impl Launcher {
                     .map(|id| {
                         (
                             // As the Play page counts them: Profile 1 is the game folder (0).
-                            format!("Profile {}", id + 1),
+                            format!("档案 {}", id + 1),
                             if id == 0 {
-                                "Default profile".into()
+                                "默认档案".into()
                             } else {
-                                "Separate saves, mods and packs".into()
+                                "存档、模组和资源包相互独立".into()
                             },
                             Action::ChooseProfile(id),
                             id == c.profile,
@@ -229,34 +229,34 @@ impl Launcher {
                     .collect();
                 if let Some(id) = next {
                     choices.push((
-                        "Create profile".into(),
-                        format!("Create Profile {}", id + 1),
+                        "创建档案".into(),
+                        format!("创建档案 {}", id + 1),
                         Action::ChooseProfile(id),
                         false,
                     ));
                 }
                 (
-                    "Choose profile",
-                    "Each profile keeps its own game settings and saves.",
+                    "选择档案",
+                    "每个档案都有独立的游戏设置和存档。",
                     choices,
                 )
             }
             Kind::UiScale => (
-                "Launcher UI scale",
+                "启动器界面缩放",
                 "Adapts the launcher to your phone's DPI. Increase or decrease if touch controls and text feel too small or too large.",
                 [
                     (
                         0u32,
-                        "Auto (Phone DPI)",
-                        "Automatically matches your display's DPI density",
+                        "自动（手机 DPI）",
+                        "自动匹配屏幕的 DPI 密度",
                     ),
-                    (85, "85% (Compact)", "Fits more rows on screen"),
-                    (100, "100% (Default DPI)", "Standard phone DPI scaling"),
-                    (115, "115% (Large)", "Larger buttons, cards and text"),
+                    (85, "85% (Compact)", "一屏显示更多行"),
+                    (100, "100% (Default DPI)", "标准手机 DPI 缩放"),
+                    (115, "115% (Large)", "更大的按钮、卡片和文字"),
                     (
                         130,
                         "130% (Extra Large)",
-                        "Maximum touch comfort on high-DPI phones",
+                        "高 DPI 手机上的最佳触控体验",
                     ),
                 ]
                 .into_iter()
@@ -297,9 +297,9 @@ impl Launcher {
                     .collect();
                 (
                     match style {
-                        crate::ha_launcher::client::touch::ControlStyle::Mcpe => "MCPE Control Presets",
+                        crate::ha_launcher::client::touch::ControlStyle::Mcpe => "MCPE 控件预设",
                         crate::ha_launcher::client::touch::ControlStyle::GoyControl => {
-                            "GoyControl Control Presets"
+                            "GoyControl 控件预设"
                         }
                     },
                     match style {
@@ -327,17 +327,17 @@ impl Launcher {
 impl Chooser {
     pub(super) fn confirm_delete(name: String) -> Self {
         Self {
-            title: "Remove add-on?",
+            title: "移除插件？",
             help: "Deletes only the selected file from this profile. This cannot be undone.",
             device: Some(name),
             choices: vec![
                 (
-                    "Remove".into(),
+                    "移除".into(),
                     String::new(),
                     Action::ConfirmDeleteLocal,
                     false,
                 ),
-                ("Cancel".into(), String::new(), Action::Dismiss, true),
+                ("取消".into(), String::new(), Action::Dismiss, true),
             ],
             deletes: Vec::new(),
             scroll: 0.0,
@@ -347,19 +347,19 @@ impl Chooser {
     /// Cancel goes back to the profiles.
     pub(super) fn confirm_delete_profile(id: u32) -> Self {
         Self {
-            title: "Delete profile?",
+            title: "删除档案？",
             help: "Deletes its worlds, mods, packs and settings. This cannot be undone.",
-            device: Some(format!("Profile {}", id + 1)),
+            device: Some(format!("档案 {}", id + 1)),
             choices: vec![
                 (
-                    "Delete".into(),
-                    format!("Delete Profile {} for good", id + 1),
+                    "删除".into(),
+                    format!("彻底删除档案 {}", id + 1),
                     Action::ConfirmDeleteProfile(id),
                     false,
                 ),
                 (
-                    "Cancel".into(),
-                    "Back to the profiles".into(),
+                    "取消".into(),
+                    "返回档案列表".into(),
                     Action::Profile,
                     true,
                 ),
@@ -494,7 +494,7 @@ impl Chooser {
                 let r = [w - 48.0 - 96.0, y + 17.0, 96.0, 40.0];
                 ui.rounded(r[0], r[1], r[2], r[3], 10.0, with_alpha(theme.danger, 0.16));
                 ui.border(r[0], r[1], r[2], r[3], 10.0, theme.danger);
-                ui.centered_fit(Face::Medium, 14.0, r, theme.danger, "Delete");
+                ui.centered_fit(Face::Medium, 14.0, r, theme.danger, "删除");
                 if let Some(c) = ui.clip_rect(r) {
                     targets.push((c, delete));
                 }
@@ -505,7 +505,7 @@ impl Chooser {
             ui,
             targets,
             [32.0, h - 74.0, 160.0, 44.0],
-            "Cancel",
+            "取消",
             Action::Dismiss,
             false,
             10.0,

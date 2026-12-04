@@ -110,7 +110,7 @@ fn ely_skin_url(agent: &ureq::Agent, name: &str) -> Option<String> {
             .ok()?,
     )
     .ok()?;
-    ely_url(answer.get("SKIN")?.get("url")?.as_str()?)
+    ely_url(answer.get("皮肤")?.get("url")?.as_str()?)
 }
 
 /// An Ely.by skin URL on https, or None for another host.
@@ -156,7 +156,7 @@ fn mojang_skin_url(agent: &ureq::Agent, name: &str) -> Option<String> {
         .as_str()?;
     let payload: serde_json::Value =
         serde_json::from_slice(&crate::ha_launcher::client::skins::base64_decode(encoded)?).ok()?;
-    let url = payload.get("textures")?.get("SKIN")?.get("url")?.as_str()?;
+    let url = payload.get("textures")?.get("皮肤")?.get("url")?.as_str()?;
     (url.starts_with("https://textures.minecraft.net/")
         || url.starts_with("http://textures.minecraft.net/"))
     .then(|| url.to_owned())

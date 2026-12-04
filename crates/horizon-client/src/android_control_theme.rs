@@ -76,6 +76,9 @@ pub enum Face {
     SemiBold,
     /// Counts, timestamps and the boot screen's console lines.
     Mono,
+    /// The CJK fallback face (`Fonts::face_for` picks it per character where
+    /// the asked-for face lacks a glyph). Never passed by callers.
+    Cjk,
 }
 
 /// Vector icons used by the Material You 3 Android launcher navigation rail,
@@ -137,7 +140,7 @@ pub enum Icon {
 }
 
 struct Fonts {
-    faces: [FontRef<'static>; 4],
+    faces: [FontRef<'static>; 5],
 }
 impl Fonts {
     fn load() -> Self {
@@ -148,11 +151,24 @@ impl Fonts {
                 f(horizon_theme::fonts::GEIST_MEDIUM),
                 f(horizon_theme::fonts::GEIST_SEMIBOLD),
                 f(horizon_theme::fonts::GEIST_MONO),
+                f(horizon_theme::fonts::NOTO_SANS_SC),
             ],
         }
     }
     fn face(&self, f: Face) -> &FontRef<'static> {
         &self.faces[f as usize]
+    }
+    /// The face that has `ch`: the asked-for one, else the CJK fallback
+    /// (Chinese and other CJK text Geist has none of).
+    fn face_for(&self, f: Face, ch: char) -> Face {
+        if self.face(f).glyph_id(ch).0 == 0
+            && !ch.is_whitespace()
+            && self.face(Face::Cjk).glyph_id(ch).0 != 0
+        {
+            Face::Cjk
+        } else {
+            f
+        }
     }
     /// The ab_glyph scale for an em size in pixels.
     fn scale(&self, f: Face, px: f32) -> PxScale {
@@ -833,30 +849,35 @@ impl<'a> Ui<'a> {
     }
 
     pub fn fit_text(&self, face: Face, size: f32, text: &str, width: f32) -> String {
+        let text = horizon_client_core::i18n_zh::tr(text);
         if text.is_empty() || width <= 0.0 {
             return String::new();
         }
         let px = (size * self.density * 4.0).round() / 4.0;
         let max_px = width * self.density;
         with_cache(self.atlas, |cache| {
-            let font = cache.fonts.face(face);
-            let scaled = font.as_scaled(cache.fonts.scale(face, px));
             let mut total = 0.0;
             let mut prev = None;
             for ch in text.chars() {
-                let id = font.glyph_id(ch);
+                let cface = cache.fonts.face_for(face, ch);
+                let cfont = cache.fonts.face(cface);
+                let cscaled = cfont.as_scaled(cache.fonts.scale(cface, px));
+                let id = cfont.glyph_id(ch);
                 if let Some(p) = prev {
-                    total += scaled.kern(p, id);
+                    total += cscaled.kern(p, id);
                 }
-                total += scaled.h_advance(id);
+                total += cscaled.h_advance(id);
                 prev = Some(id);
             }
             if total <= max_px {
                 return text.to_owned();
             }
             crate::android_control_text::fit(text, max_px, |previous, ch| {
-                let id = font.glyph_id(ch);
-                previous.map_or(0.0, |p| scaled.kern(font.glyph_id(p), id)) + scaled.h_advance(id)
+                let cface = cache.fonts.face_for(face, ch);
+                let cfont = cache.fonts.face(cface);
+                let cscaled = cfont.as_scaled(cache.fonts.scale(cface, px));
+                let id = cfont.glyph_id(ch);
+                previous.map_or(0.0, |p| cscaled.kern(cfont.glyph_id(p), id)) + cscaled.h_advance(id)
             })
         })
     }
@@ -1337,18 +1358,20 @@ impl<'a> Ui<'a> {
     // ---- text ----
     /// The advance of `text` in dp.
     pub fn measure(&self, face: Face, size: f32, text: &str) -> f32 {
+        let text = horizon_client_core::i18n_zh::tr(text);
         let px = (size * self.density * 4.0).round() / 4.0;
         with_cache(self.atlas, |c| {
-            let font = c.fonts.face(face);
-            let scaled = font.as_scaled(c.fonts.scale(face, px));
             let mut w = 0.0;
             let mut prev = None;
             for ch in text.chars() {
-                let id = font.glyph_id(ch);
+                let cface = c.fonts.face_for(face, ch);
+                let cfont = c.fonts.face(cface);
+                let cscaled = cfont.as_scaled(c.fonts.scale(cface, px));
+                let id = cfont.glyph_id(ch);
                 if let Some(p) = prev {
-                    w += scaled.kern(p, id);
+                    w += cscaled.kern(p, id);
                 }
-                w += scaled.h_advance(id);
+                w += cscaled.h_advance(id);
                 prev = Some(id);
             }
             w / self.density
@@ -1367,6 +1390,7 @@ impl<'a> Ui<'a> {
         color: u32,
         text: &str,
     ) -> f32 {
+        let text = horizon_client_core::i18n_zh::tr(text);
         let px = (size * self.density * 4.0).round() / 4.0;
         let real = color >> 24 != 0;
         let (x0, y0) = (self.px_x(x), self.px_y(y));
@@ -1388,15 +1412,16 @@ impl<'a> Ui<'a> {
             let mut pen = x0;
             let mut prev = None;
             for ch in text.chars() {
+                let cface = c.fonts.face_for(face, ch);
                 let (id, advance, kern) = {
-                    let font = c.fonts.face(face);
+                    let font = c.fonts.face(cface);
                     let id = font.glyph_id(ch);
-                    let f = font.as_scaled(scale);
+                    let f = font.as_scaled(c.fonts.scale(cface, px));
                     (id, f.h_advance(id), prev.map_or(0.0, |p| f.kern(p, id)))
                 };
                 pen += kern;
                 if real && !ch.is_whitespace() {
-                    let g = c.glyph(atlas, face, id, px);
+                    let g = c.glyph(atlas, cface, id, px);
                     if let Some(rect) = g.rect {
                         quads.push(((pen + g.left).round(), baseline + g.top, rect));
                     }
@@ -1425,6 +1450,7 @@ impl<'a> Ui<'a> {
     }
     /// Text in a `1.45 × size` line box whose top is `y`.
     pub fn text(&mut self, face: Face, size: f32, x: f32, y: f32, color: u32, text: &str) -> f32 {
+        let text = horizon_client_core::i18n_zh::tr(text);
         self.text_line(face, size, (size * 1.45).round(), x, y, color, text)
     }
     pub(crate) fn text_centered(

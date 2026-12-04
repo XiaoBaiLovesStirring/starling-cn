@@ -53,6 +53,7 @@ pub(crate) fn give() {
             medium: theme::fonts::GEIST_MEDIUM,
             semibold: theme::fonts::GEIST_SEMIBOLD,
             mono: theme::fonts::GEIST_MONO,
+            cjk: theme::fonts::NOTO_SANS_SC,
         }),
     });
 }

@@ -128,6 +128,10 @@ pub enum Face {
     Semibold,
     /// Counts, timestamps and the boot screen's console lines.
     Mono,
+    /// The CJK fallback face, chosen per character inside [`Cache::layout`]
+    /// where the asked-for face lacks a glyph (Chinese and other CJK text).
+    /// Never passed by callers.
+    Cjk,
 }
 #[cfg(not(test))]
 const TEST_FONTS: Option<horizon_client_render::menu_style::Fonts> = None;
@@ -138,9 +142,10 @@ const TEST_FONTS: Option<horizon_client_render::menu_style::Fonts> =
         medium: horizon_theme::fonts::GEIST_MEDIUM,
         semibold: horizon_theme::fonts::GEIST_SEMIBOLD,
         mono: horizon_theme::fonts::GEIST_MONO,
+        cjk: horizon_theme::fonts::NOTO_SANS_SC,
     });
 struct Fonts {
-    faces: [FontRef<'static>; 4],
+    faces: [FontRef<'static>; 5],
 }
 impl Fonts {
     /// The faces given in `menu_style`; none given, none (unit tests take the design system's).
@@ -155,6 +160,7 @@ impl Fonts {
                 f(given.medium),
                 f(given.semibold),
                 f(given.mono),
+                f(given.cjk),
             ],
         })
     }
@@ -561,6 +567,10 @@ impl<'a> Ui<'a> {
         text: &str,
         mut emit: impl FnMut(f32, f32, f32, f32, Rect),
     ) -> f32 {
+        // Simplified Chinese for the launcher's and menus' literal English:
+        // one lookup, measures and draws stay consistent (i18n_zh's exact and
+        // whole-word tables; a miss draws as it is).
+        let text = horizon_client_core::i18n_zh::tr(text);
         with_cache(atlas, |c| {
             let (ascent, descent, scale, all_pack) = {
                 let Some(fonts) = &c.fonts else {
@@ -570,7 +580,9 @@ impl<'a> Ui<'a> {
                 let f = fonts.face(face).as_scaled(scale);
                 let (ascent, descent) = (f.ascent(), f.descent());
                 let all_pack = unformatted(text).all(|ch| {
-                    (!ch.is_whitespace() && fonts.face(face).glyph_id(ch).0 == 0)
+                    (!ch.is_whitespace()
+                        && fonts.face(face).glyph_id(ch).0 == 0
+                        && fonts.face(Face::Cjk).glyph_id(ch).0 == 0)
                         .then(|| atlas.font.glyph(ch))
                         .filter(|g| g.rect.is_some() || g.right <= 0.0)
                         .is_some()
@@ -586,10 +598,12 @@ impl<'a> Ui<'a> {
             };
             let (mut pen, mut prev) = (0.0, None);
             for ch in unformatted(text) {
+                // The pack font is only asked where the face and the bundled CJK
+                // face both lack the glyph (private-use pack icons and the like).
                 let is_pack = !ch.is_whitespace()
-                    && c.fonts
-                        .as_ref()
-                        .is_some_and(|f| f.face(face).glyph_id(ch).0 == 0);
+                    && c.fonts.as_ref().is_some_and(|f| {
+                        f.face(face).glyph_id(ch).0 == 0 && f.face(Face::Cjk).glyph_id(ch).0 == 0
+                    });
                 let pack = is_pack
                     .then(|| atlas.font.glyph(ch))
                     // The pack lacks it too (its missing glyph): Geist's box, like vanilla's.
@@ -610,14 +624,30 @@ impl<'a> Ui<'a> {
                     prev = None;
                     continue;
                 }
-                let (id, advance, kern) = {
+                let (face, id, advance, kern) = {
                     let Some(fonts) = &c.fonts else {
                         break;
                     };
+                    // The asked-for face lacks the glyph (Chinese and other CJK
+                    // text Geist has none of): the bundled Noto Sans SC face,
+                    // tried before the resource pack's font. Kerning only within
+                    // one face: two fonts' pairs share no pair table.
+                    let face = if fonts.face(face).glyph_id(ch).0 == 0
+                        && !ch.is_whitespace()
+                        && fonts.face(Face::Cjk).glyph_id(ch).0 != 0
+                    {
+                        Face::Cjk
+                    } else {
+                        face
+                    };
                     let font = fonts.face(face);
                     let id = font.glyph_id(ch);
-                    let f = font.as_scaled(scale);
-                    (id, f.h_advance(id), prev.map_or(0.0, |p| f.kern(p, id)))
+                    let f = font.as_scaled(fonts.scale(face, px));
+                    let kern = match prev {
+                        Some((prev_face, p)) if prev_face == face => f.kern(p, id),
+                        _ => 0.0,
+                    };
+                    (face, id, f.h_advance(id), kern)
                 };
                 pen += kern;
                 if let Some(base) = baseline
@@ -635,7 +665,7 @@ impl<'a> Ui<'a> {
                     }
                 }
                 pen += advance;
-                prev = Some(id);
+                prev = Some((face, id));
             }
             pen
         })

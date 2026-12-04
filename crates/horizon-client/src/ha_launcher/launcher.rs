@@ -617,10 +617,10 @@ impl ApplicationHandler for Launcher {
                     // app's own files, which the player can't reach otherwise.
                     let _ = crate::android::share_diagnostic(&name);
                     format!(
-                        "Saved {name} in Reports. Review the ZIP before sharing; nothing was uploaded."
+                        "已保存 {name} in Reports. Review the ZIP before sharing; nothing was uploaded."
                     )
                 }
-                Err(error) => format!("Diagnostic export failed: {error}"),
+                Err(error) => format!("诊断导出失败：{error}"),
             };
         }
         crate::ha_launcher::platform::poll_gamepad_connections();

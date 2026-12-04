@@ -9,6 +9,7 @@ members = [
     "crates/horizon-telemetry",
     "crates/horizon-hooks",
     "crates/horizon-mod-host",
+    "crates/horizon-mod-js",
     "crates/horizon-game",
     "crates/horizon-official",
     "crates/horizon-heartbeat",

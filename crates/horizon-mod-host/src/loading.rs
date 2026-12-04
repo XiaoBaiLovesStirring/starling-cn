@@ -103,14 +103,16 @@ pub fn load_code(
     .collect();
     // A package whose code is WebAssembly loads neither its code nor its content: its content
     // leans on that code (its recipe types, its block entities).
+    // JS-only runtime (horizon-mod-js): native `.so` code mods are refused, like
+    // WebAssembly ones before them; content-only packages keep loading.
     let wasm: std::collections::BTreeSet<String> = content
         .iter()
         .map(|source| &source.package.manifest)
-        .filter(|manifest| manifest.wasm.is_some() && manifest.native.is_none())
+        .filter(|manifest| manifest.native.is_some() || manifest.wasm.is_some())
         .map(|manifest| manifest.id.clone())
         .collect();
     for id in &wasm {
-        log::warn!("Horizon: {id} is a WebAssembly mod, which Starling no longer runs; left out");
+        log::warn!("Horizon: {id} is a native or WebAssembly code mod, which Starling no longer runs; left out");
     }
     let _ = WASM_REFUSED.set(wasm);
     let manifests: Vec<_> = code_manifests
@@ -180,6 +182,26 @@ pub fn load_code(
                 log::error!("Horizon: {id}: {error}");
                 horizon_client::logging::flush();
                 std::process::exit(1);
+            }
+        }
+    }
+    // JS mods: run each installed `[js]` entry through the Rust-native engine.
+    for source in &content {
+        if let Some(js) = &source.package.manifest.js {
+            if wasm_refused(&source.package.manifest.id) {
+                continue;
+            }
+            match horizon_mod_js::load(&source.path, &js.main) {
+                Ok(()) => {
+                    log::info!(
+                        "Horizon: {}: JS mod loaded ({})",
+                        source.package.manifest.id,
+                        js.main
+                    )
+                }
+                Err(error) => {
+                    log::error!("Horizon: {}: JS mod failed: {error}", source.package.manifest.id)
+                }
             }
         }
     }

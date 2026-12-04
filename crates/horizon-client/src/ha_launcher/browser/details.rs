@@ -65,7 +65,7 @@ impl Environment {
     pub fn label(self) -> &'static str {
         match self {
             Environment::Client => "Client",
-            Environment::Server => "Server",
+            Environment::Server => "服务器",
         }
     }
 }

@@ -41,6 +41,11 @@ pub mod fonts {
         include_bytes!("../fonts/BricolageGrotesqueDisplay-SemiBold.ttf");
     pub const BRICOLAGE_HEADING_SEMIBOLD: &[u8] =
         include_bytes!("../fonts/BricolageGrotesqueHeading-SemiBold.ttf");
+    /// CJK (Chinese, Japanese, Korean) fallback for the game's own menus, which Geist does not
+    /// cover: Noto Sans SC (variable, Regular instance), bundled under the SIL Open Font License
+    /// (`fonts/OFL-NotoSansSC.txt`). The menus' renderers fall back to it where the Latin face
+    /// lacks a glyph, so Chinese text shows before the game's own fonts are prepared.
+    pub const NOTO_SANS_SC: &[u8] = include_bytes!("../fonts/NotoSansSC-Variable.ttf");
 }
 
 /// The glass look's icons: Hugeicons' free set (MIT, `icons/glass/LICENSE-hugeicons.txt`), the

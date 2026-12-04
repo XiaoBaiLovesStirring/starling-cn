@@ -42,24 +42,24 @@ pub fn install(
         || project.source != SourceId::Modrinth
         || source.id() != project.source
     {
-        return Err("Expected a Modrinth shader pack".into());
+        return Err("这不是 Modrinth 光影包".into());
     }
     let versions = source.versions(project)?;
-    let v = version(&versions).ok_or("No downloadable shader ZIP is available")?;
+    let v = version(&versions).ok_or("没有可下载的光影 ZIP")?;
     if !v.required.is_empty() {
         return Err(
             "This shader requires additional projects which Horizon cannot install automatically"
                 .into(),
         );
     }
-    let file = v.file().ok_or("Shader file is missing")?;
+    let file = v.file().ok_or("缺少光影文件")?;
     if file.size > crate::ha_launcher::client::content_files::MAX_INPUT {
-        return Err("Shader ZIP exceeds 256 MiB".into());
+        return Err("光影 ZIP 超过 256 MiB".into());
     }
-    let name = browser::safe_name(&file.name).ok_or("Unsafe shader file name")?;
+    let name = browser::safe_name(&file.name).ok_or("光影文件名不安全")?;
     let folder = home.join("shaderpacks");
     if fs::symlink_metadata(&folder).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err("Shader folder cannot be a symbolic link".into());
+        return Err("光影文件夹不能是符号链接".into());
     }
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let relative = format!("shaderpacks/{name}");
@@ -70,7 +70,7 @@ pub fn install(
     let replacing = target.exists();
     if let Ok(meta) = fs::symlink_metadata(&target) {
         if !meta.is_file() || meta.file_type().is_symlink() {
-            return Err("Cannot replace a folder or symbolic link".into());
+            return Err("无法替换文件夹或符号链接".into());
         }
         if !list.entries.iter().any(|e| ours(e) && e.file == relative)
             || list.entries.iter().any(|e| !ours(e) && e.file == relative)
@@ -97,7 +97,7 @@ pub fn install(
         if native {
             return Err("This ZIP is a native Horizon shader pack. Use Import file to install it as .hshader".into());
         }
-        let (algo, hash) = file.checksum().ok_or("The source supplies no checksum")?;
+        let (algo, hash) = file.checksum().ok_or("来源没有提供校验和")?;
         if replacing {
             fs::rename(&path, &target).map_err(|e| e.to_string())?;
         } else {
@@ -132,7 +132,7 @@ pub fn install(
             checksum: format!("{algo}:{hash}"),
             page: project.page.clone(),
             dependency: false,
-            verdict: Some("Experimental shader compatibility".into()),
+            verdict: Some("实验性光影兼容".into()),
             skipped: vec![],
             namespaces: vec![],
         });
@@ -219,7 +219,7 @@ mod tests {
             source: SourceId::Modrinth,
             id: "fixture".into(),
             slug: "fixture".into(),
-            title: "Fixture shader".into(),
+            title: "内置测试光影".into(),
             summary: String::new(),
             author: String::new(),
             downloads: 0,

@@ -20,5 +20,44 @@ impl HitLevel<'_> {
         container: &mut mod_api::DamageContainer,
     ) {
         self.fire_living_damage_pre(entity, kind, source, container);
+        // JS mods: `starlingOn("living_damage_pre", …)`. The handler's JSON
+        // return may set `{"cancel":true}` (the hit deals no damage) or
+        // `{"new_damage":n}` to take that damage instead.
+        let payload = format!(
+            "{{\"entity\":{},\"kind\":{},\"new_damage\":{}}}",
+            entity,
+            js_json_str(kind),
+            container.new_damage(),
+        );
+        if let Some(reply) = horizon_mod_js::dispatch("living_damage_pre", &payload)
+            && let Ok(value) = serde_json::from_str::<serde_json::Value>(&reply)
+        {
+            if value.get("cancel").and_then(|c| c.as_bool()) == Some(true) {
+                container.set_new_damage(0.0);
+            }
+            if let Some(damage) = value.get("new_damage").and_then(|d| d.as_f64()) {
+                container.set_new_damage(damage as f32);
+            }
+        }
     }
 }
+
+/// One JSON string literal: escapes the control characters JS parsing trips on.
+fn js_json_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+

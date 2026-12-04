@@ -163,12 +163,12 @@ pub(crate) mod client {
             ];
             pub fn label(self) -> &'static str {
                 match self {
-                    Self::Metadata => "Checking Minecraft version",
-                    Self::Download => "Downloading game resources and sound",
-                    Self::Extract => "Unpacking verified files",
-                    Self::WorldData => "Preparing worlds and registries",
-                    Self::Controls => "Downloading touch controls",
-                    Self::Finalize => "Finishing installation",
+                    Self::Metadata => "正在检查 Minecraft 版本",
+                    Self::Download => "正在下载游戏资源与声音",
+                    Self::Extract => "正在解压已校验的文件",
+                    Self::WorldData => "正在准备世界与注册表",
+                    Self::Controls => "正在下载触控布局",
+                    Self::Finalize => "即将完成安装",
                 }
             }
         }
@@ -317,13 +317,13 @@ pub fn play(installed: bool) -> Result<(), String> {
     std::fs::write(&marker, b"")
         .map_err(|error| format!("Could not save the launch request. {error}"))?;
     let message = if installed {
-        horizon_client::lang::get_or("starling.restart.play", "Starting Starling…")
+        horizon_client::lang::get_or("starling.restart.play", "正在启动 Starling…")
     } else {
-        horizon_client::lang::get_or("starling.restart.setup", "Opening setup…")
+        horizon_client::lang::get_or("starling.restart.setup", "正在打开设置向导…")
     };
     if !crate::android::call_restart(&message) {
         let _ = std::fs::remove_file(marker);
-        return Err("Android could not start Starling. Try again.".into());
+        return Err("安卓无法启动 Starling，请重试。".into());
     }
     Ok(())
 }

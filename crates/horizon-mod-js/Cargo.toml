@@ -1,0 +1,9 @@
+[package]
+name = "horizon-mod-js"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+boa_engine = "0.20"
+log = { version = "0.4", default-features = false }
+boa_gc = "0.20"

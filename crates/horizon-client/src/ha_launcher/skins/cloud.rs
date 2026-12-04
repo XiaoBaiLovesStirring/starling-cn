@@ -146,7 +146,7 @@ pub fn fetch(account: &Account, secrets: &Secrets, root: &Path) -> Result<Cache,
                 })
             };
             Snapshot {
-                skins: texture("SKIN").into_iter().collect(),
+                skins: texture("皮肤").into_iter().collect(),
                 capes: texture("CAPE").into_iter().collect(),
             }
         }
@@ -369,7 +369,7 @@ mod tests {
                     }
                     _ => {
                         assert!(first.starts_with("GET /profile "));
-                        let state = if index == 4 { "ACTIVE" } else { "INACTIVE" };
+                        let state = if index == 4 { "使用中" } else { "INACTIVE" };
                         (200,serde_json::json!({"capes":[{"id":"owned","alias":"Owned cape","url":"https://textures.minecraft.net/texture/abc","state":state}]}).to_string())
                     }
                 };
@@ -399,7 +399,7 @@ mod tests {
     }
     #[test]
     fn snapshots_keep_owned_capes_and_reject_credential_urls() {
-        let profile = serde_json::json!({"skins":[{"id":"skin","url":"https://textures.minecraft.net/texture/abc","state":"ACTIVE","variant":"SLIM"}],"capes":[{"id":"owned","url":"https://textures.minecraft.net/texture/def","alias":"Mine","state":"INACTIVE"}]});
+        let profile = serde_json::json!({"skins":[{"id":"skin","url":"https://textures.minecraft.net/texture/abc","state":"使用中","variant":"SLIM"}],"capes":[{"id":"owned","url":"https://textures.minecraft.net/texture/def","alias":"Mine","state":"INACTIVE"}]});
         let snapshot = official_snapshot(&profile);
         assert!(snapshot.skins[0].slim);
         assert_eq!(snapshot.capes[0].id, "owned");

@@ -80,13 +80,17 @@ pub struct Sizes {
     pub control_large: f32,
 }
 
-/// TrueType faces (`ui_theme::Face`).
+/// TrueType faces (`ui_theme::Face`). `cjk` is the fallback where the
+/// regular/medium/semibold/mono faces lack a glyph (Chinese and other CJK text):
+/// it is consulted before the resource pack's font, so translated menus show
+/// before the game's files are prepared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fonts {
     pub regular: &'static [u8],
     pub medium: &'static [u8],
     pub semibold: &'static [u8],
     pub mono: &'static [u8],
+    pub cjk: &'static [u8],
 }
 
 /// The look with nothing given: vanilla's greys and chat colours.

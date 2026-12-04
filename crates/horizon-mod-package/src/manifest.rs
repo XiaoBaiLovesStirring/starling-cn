@@ -100,6 +100,10 @@ pub struct Manifest {
     pub native: Option<Native>,
     /// A wasm mod's `mod.wasm`, its toolchain and what it was linked against.
     pub wasm: Option<Wasm>,
+    /// A JS mod's entry script (`[js] main = "mod.js"`), run by the Rust-native
+    /// JS engine (`horizon-mod-js`). JS mods share the sandbox contract below.
+    #[serde(default)]
+    pub js: Option<JsSpec>,
     /// The linear memory, in MiB (1 to [`MAX_WASM_MEMORY_MIB`]), this wasm mod or library expects
     /// its dependency group to have. The group gets the largest any member declares, up to the
     /// instance's cap; with none declared it gets 1 GiB. Native mods are not wasm groups: they
@@ -119,6 +123,14 @@ pub struct Manifest {
     /// Free-form values other mods read through `PackageInfo::property`.
     #[serde(default)]
     pub properties: std::collections::BTreeMap<String, Property>,
+}
+
+/// The `[js]` section: the entry script, relative to the package root. The script
+/// runs once at load, on the game thread; it subscribes through `starling.on`.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct JsSpec {
+    /// Entry script path, relative to the package root (for example `mod.js`).
+    pub main: String,
 }
 
 /// The most `[properties]` keys a manifest may declare.

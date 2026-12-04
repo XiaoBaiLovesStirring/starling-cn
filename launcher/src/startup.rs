@@ -92,6 +92,10 @@ fn run_launcher() {
         .run(move |cx: &mut App| {
             cx.text_system()
                 .add_fonts(vec![
+                    // Noto Sans SC (CJK): Geist and Bricolage have no Chinese
+                    // glyphs, so Chinese text rendered tofu boxes on devices
+                    // without a CJK system font for the shaper to fall back to.
+                    Cow::Borrowed(horizon_theme::fonts::NOTO_SANS_SC),
                     Cow::Borrowed(horizon_theme::fonts::GEIST_MONO),
                     Cow::Borrowed(horizon_theme::fonts::BRICOLAGE_REGULAR),
                     Cow::Borrowed(horizon_theme::fonts::BRICOLAGE_MEDIUM),

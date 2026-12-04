@@ -2743,6 +2743,20 @@ impl Game<'_> {
     ) {
         crate::game::level_control_hooks::LevelControl::Weather
             .hear(|| self.fire_weather_change(dimension, raining, thundering, cancel));
+        // JS mods: `starlingOn("weather_change", …)`. The handler's JSON return
+        // may set `{"cancel":true}` to keep the previous weather.
+        let payload = format!(
+            "{{\"dimension\":{},\"raining\":{},\"thundering\":{}}}",
+            js_json_str(dimension),
+            raining,
+            thundering,
+        );
+        if let Some(reply) = horizon_mod_js::dispatch("weather_change", &payload)
+            && let Ok(value) = serde_json::from_str::<serde_json::Value>(&reply)
+            && value.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+        {
+            *cancel = true;
+        }
     }
 
     /// The server changed its thunder state through `/weather`. Set `cancel`
@@ -3826,6 +3840,18 @@ impl Game<'_> {
         natural: bool,
     ) {
         self.fire_mob_spawned(dimension, kind, pos, natural);
+        // JS mods: `starlingOn("mob_spawned", …)`. Listen only: the mob is
+        // already among the game's mobs.
+        let payload = format!(
+            "{{\"dimension\":{},\"kind\":{},\"pos\":[{},{},{}],\"natural\":{}}}",
+            js_json_str(dimension),
+            js_json_str(kind),
+            pos[0],
+            pos[1],
+            pos[2],
+            natural,
+        );
+        horizon_mod_js::dispatch("mob_spawned", &payload);
     }
     /// An entity leaves the server level `dimension` (NeoForge's
     /// `EntityLeaveLevelEvent`): vanilla's `onTrackingEnd`, when it is removed
@@ -4984,4 +5010,23 @@ mod held_break_slot_tests {
         game.damage_held_in_slot(1, EquipmentSlot::OffHand);
         assert_eq!(game.offhand.as_ref().unwrap().damage, 0);
     }
+}
+
+/// One JSON string literal: escapes the control characters JS parsing trips on.
+fn js_json_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
