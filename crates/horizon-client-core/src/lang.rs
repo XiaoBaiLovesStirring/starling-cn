@@ -614,43 +614,8 @@ pub fn available(sources: &[&dyn ResourceSource]) -> Vec<LanguageInfo> {
             }
         }
     }
-    // The languages Starling itself bundles (assets/horizon/lang), so they can be
-    // picked even before any vanilla resource pack is prepared. Names are the
-    // ones the game shows in its language list.
-    for (code, name, region) in BUNDLED_LANGUAGES {
-        found.entry((*code).into()).or_insert_with(|| LanguageInfo {
-            code: (*code).into(),
-            name: (*name).into(),
-            region: (*region).into(),
-            bidirectional: matches!(*code, "ar_sa" | "fa_ir" | "he_il" | "ur_pk"),
-        });
-    }
     found.into_values().collect()
 }
-
-/// The languages bundled under `assets/horizon/lang`, as `(code, name, region)`.
-const BUNDLED_LANGUAGES: &[(&str, &str, &str)] = &[
-    ("en_us", "English", "United States"),
-    ("zh_cn", "简体中文", "中国"),
-    ("ru_ru", "Русский", "Россия"),
-    ("pt_br", "Português", "Brasil"),
-    ("pt_pt", "Português", "Portugal"),
-    ("pl_pl", "Polski", "Polska"),
-    ("uk_ua", "Українська", "Україна"),
-    ("hi_in", "हिन्दी", "भारत"),
-    ("id_id", "Bahasa Indonesia", "Indonesia"),
-    ("tr_tr", "Türkçe", "Türkiye"),
-    ("ko_kr", "한국어", "대한민국"),
-    ("hr_hr", "Hrvatski", "Hrvatska"),
-    ("da_dk", "Dansk", "Danmark"),
-    ("fa_ir", "فارسی", "ایران"),
-    ("fi_fi", "Suomi", "Suomi"),
-    ("he_il", "עברית", "ישראל"),
-    ("hu_hu", "Magyar", "Magyarország"),
-    ("no_no", "Norsk bokmål", "Norge"),
-    ("ro_ro", "Română", "România"),
-    ("ur_pk", "اردو", "پاکستان"),
-];
 
 #[cfg(feature = "test-language-publication")]
 thread_local! {
