@@ -466,7 +466,8 @@ fn fraction(step: &Step) -> Option<f32> {
 
 /// The buttons, the main one first (drawn on the right).
 fn buttons(step: &Step) -> Vec<(String, Action)> {
-    let literal = |text: &str, action| (text.to_owned(), action);
+    #[cfg(target_os = "android")]
+    let literal = |text: &str, action: Action| (text.to_owned(), action);
     match step {
         #[cfg(target_os = "android")]
         Step::Folder(stage) => {
