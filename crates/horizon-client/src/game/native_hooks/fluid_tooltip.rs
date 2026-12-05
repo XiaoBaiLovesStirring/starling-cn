@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -13,6 +14,21 @@ impl Game<'_> {
         &self,
         call: mod_api::__private::FluidTooltipCall<'_>,
     ) {
-        self.fire_fluid_tooltip(call);
+        let mod_api::__private::FluidTooltipCall { stack, lines } = call;
+        self.fire_fluid_tooltip(mod_api::__private::FluidTooltipCall { stack, lines });
+        // JS mods: `starlingOn("fluid_tooltip", …)` — listen only: the lines
+        // carry layout-ready `Text` values a JSON handler cannot rebuild.
+        let fluid = stack
+            .fluid
+            .key()
+            .and_then(mod_api::__private::fluid_id)
+            .unwrap_or("unknown");
+        let payload = format!(
+            "{{\"fluid\":{},\"amount\":{},\"lines\":{}}}",
+            js_mods::js_json_str(fluid),
+            stack.amount,
+            lines.len(),
+        );
+        horizon_mod_js::dispatch("fluid_tooltip", &payload);
     }
 }

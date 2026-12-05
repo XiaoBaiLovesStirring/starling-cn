@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -19,5 +20,22 @@ impl Game<'_> {
         cancel: &mut bool,
     ) {
         self.fire_player_xp_change(player, player_entity_id, name, amount, cancel);
+        // JS mods: `starlingOn("player_xp_change", …)`. The handler's JSON
+        // return may set `{"cancel":true}` (nothing is given) or
+        // `{"new_amount":n}` (the signed point count to give instead).
+        let payload = format!(
+            "{{\"player\":\"{player:032x}\",\"entity\":{},\"name\":{},\"amount\":{}}}",
+            player_entity_id,
+            js_mods::js_json_str(name),
+            *amount,
+        );
+        if let Some(reply) = js_mods::js_reply("player_xp_change", payload) {
+            if reply.get("cancel").and_then(|c| c.as_bool()) == Some(true) {
+                *cancel = true;
+            }
+            if let Some(new) = reply.get("new_amount").and_then(|a| a.as_i64()) {
+                *amount = new as i32;
+            }
+        }
     }
 }

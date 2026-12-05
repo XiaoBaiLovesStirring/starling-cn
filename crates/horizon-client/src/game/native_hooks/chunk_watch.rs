@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -12,6 +13,15 @@ impl Game<'_> {
     /// Not told for the far ring's columns past the view distance. Server-side.
     pub(in crate::game) fn native_chunk_watch(&mut self, player: PlayerRef, chunk: ChunkRef) {
         self.fire_chunk_watch(player, chunk);
+        // JS mods: `starlingOn("chunk_watch", …)`. Listen only.
+        let [x, z] = chunk.pos();
+        let payload = format!(
+            "{{\"player\":\"{:032x}\",\"chunk\":[{},{}]}}",
+            player.uuid(),
+            x,
+            z,
+        );
+        js_mods::js_reply("chunk_watch", payload);
     }
     /// `chunk`'s packet went to `player` (NeoForge's `ChunkWatchEvent.Sent`,
     /// at the end of `PlayerChunkSender.sendChunk`), after
@@ -20,6 +30,8 @@ impl Game<'_> {
     /// Not told for the far ring's columns. Server-side.
     pub(in crate::game) fn native_chunk_sent(&mut self, player: PlayerRef, chunk: ChunkRef) {
         self.fire_chunk_sent(player, chunk);
+        // JS mods: `starlingOn("chunk_watch", …)` never hears the sent
+        // notice; listen only, and left to native mods.
     }
     /// `player` stopped watching `chunk` (NeoForge's `ChunkWatchEvent.UnWatch`,
     /// `ChunkMap.dropChunk`): it left their view, or they leave the level
@@ -29,5 +41,14 @@ impl Game<'_> {
     /// as `native_chunk_watch`. Not told when the server stops. Server-side.
     pub(in crate::game) fn native_chunk_unwatch(&mut self, player: PlayerRef, chunk: ChunkRef) {
         self.fire_chunk_unwatch(player, chunk);
+        // JS mods: `starlingOn("chunk_unwatch", …)`. Listen only.
+        let [x, z] = chunk.pos();
+        let payload = format!(
+            "{{\"player\":\"{:032x}\",\"chunk\":[{},{}]}}",
+            player.uuid(),
+            x,
+            z,
+        );
+        js_mods::js_reply("chunk_unwatch", payload);
     }
 }

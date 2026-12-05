@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -9,6 +10,26 @@ impl Game<'_> {
         kind: &mut mod_api::client::hud_layout::HeartKind,
     ) {
         self.fire_player_heart_type(kind);
+        // JS mods: `starlingOn("player_heart_type", …)`. The handler's JSON
+        // return may set `{"new_kind":"poisoned"}` (`normal`, `poisoned`,
+        // `withered`, `frozen`); anything else is vanilla's.
+        let kind_name = |kind: &mod_api::client::hud_layout::HeartKind| match kind {
+            mod_api::client::hud_layout::HeartKind::Normal => "normal",
+            mod_api::client::hud_layout::HeartKind::Poisoned => "poisoned",
+            mod_api::client::hud_layout::HeartKind::Withered => "withered",
+            mod_api::client::hud_layout::HeartKind::Frozen => "frozen",
+        };
+        let payload = format!("{{\"kind\":{}}}", js_mods::js_json_str(kind_name(kind)));
+        if let Some(reply) = js_mods::js_reply("player_heart_type", payload)
+            && let Some(new) = reply.get("new_kind").and_then(|k| k.as_str())
+        {
+            *kind = match new {
+                "poisoned" => mod_api::client::hud_layout::HeartKind::Poisoned,
+                "withered" => mod_api::client::hud_layout::HeartKind::Withered,
+                "frozen" => mod_api::client::hud_layout::HeartKind::Frozen,
+                _ => mod_api::client::hud_layout::HeartKind::Normal,
+            };
+        }
     }
 }
 

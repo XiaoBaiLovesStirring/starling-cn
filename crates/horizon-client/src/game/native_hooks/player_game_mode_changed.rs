@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -25,6 +26,26 @@ impl Game<'_> {
         cancel: &mut bool,
     ) {
         self.fire_player_game_mode_changed(player, name, from, to, cancel);
+        // JS mods: `starlingOn("player_game_mode_changed", …)`. The
+        // handler's JSON return may set `{"cancel":true}` (keep the current
+        // mode) or `{"new_gamemode":"creative"}` (send them there instead).
+        let payload = format!(
+            "{{\"player\":\"{player:032x}\",\"name\":{},\"from\":{},\"to\":{}}}",
+            js_mods::js_json_str(name),
+            js_mods::js_json_str(from.name()),
+            js_mods::js_json_str(to.name()),
+        );
+        if let Some(reply) = js_mods::js_reply("player_game_mode_changed", payload) {
+            if reply.get("cancel").and_then(|c| c.as_bool()) == Some(true) {
+                *to = from;
+                *cancel = true;
+            }
+            if let Some(mode) = reply.get("new_gamemode").and_then(|m| m.as_str()) {
+                if let Some(mode) = GameMode::from_name(mode) {
+                    *to = mode;
+                }
+            }
+        }
     }
 }
 

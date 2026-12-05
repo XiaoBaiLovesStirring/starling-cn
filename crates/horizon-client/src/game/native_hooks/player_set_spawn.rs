@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -15,6 +16,27 @@ impl Game<'_> {
         &mut self,
         call: mod_api::__private::PlayerSetSpawnCall<'_>,
     ) {
+        let payload = format!(
+            "{{\"player\":\"{:032x}\",\"entity\":{},\"name\":{},\"dimension\":{},\"pos\":{},\"forced\":{}}}",
+            call.player,
+            call.player_entity_id,
+            js_mods::js_json_str(call.name),
+            js_mods::js_json_str(call.dimension),
+            call.pos
+                .map(|p| format!("[{},{},{}]", p[0], p[1], p[2]))
+                .unwrap_or_else(|| "null".into()),
+            call.forced,
+        );
+        // JS mods: `starlingOn("player_set_spawn", …)`. The handler's JSON
+        // return may set `{"cancel":true}`: the point stays as it was. The
+        // call is consumed by the native dispatch, so JS is asked first and
+        // its cancel folds into the call the native listeners then see.
+        if js_mods::js_reply("player_set_spawn", payload)
+            .and_then(|reply| reply.get("cancel").and_then(|c| c.as_bool()))
+            == Some(true)
+        {
+            *call.cancel = true;
+        }
         self.fire_player_set_spawn(call);
     }
 }

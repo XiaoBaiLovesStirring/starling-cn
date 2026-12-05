@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -14,6 +15,24 @@ impl Game<'_> {
         cancel: &mut bool,
     ) {
         self.fire_living_death(entity, kind, source, weapon, cancel);
+        // JS mods: `starlingOn("living_death", …)`. The handler's JSON
+        // return may set `{"cancel":true}`: the death is vetoed and health
+        // stays where it is.
+        if !*cancel {
+            let payload = format!(
+                "{{\"entity\":{},\"kind\":{},\"damage_type\":{},\"causing\":{},\"direct\":{}}}",
+                entity,
+                js_mods::js_json_str(kind),
+                js_mods::js_json_str(source.damage_type),
+                source.causing,
+                source.direct,
+            );
+            if let Some(reply) = js_mods::js_reply("living_death", payload)
+                && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+            {
+                *cancel = true;
+            }
+        }
     }
 }
 /// `native_living_incoming_damage`'s entity, entity type and source for a hit.

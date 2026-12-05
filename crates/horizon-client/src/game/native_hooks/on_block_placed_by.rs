@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 impl Game<'_> {
     /// `BlockItemExtension.onBlockPlacedBy`: once the block's final state,
@@ -7,7 +8,46 @@ impl Game<'_> {
         &mut self,
         call: super::fire::OnBlockPlacedByCall<'_>,
     ) {
-        self.fire_on_block_placed_by(call);
+        let super::fire::OnBlockPlacedByCall {
+            stack,
+            placer,
+            pos,
+            state,
+            face,
+            click,
+        } = call;
+        self.fire_on_block_placed_by(super::fire::OnBlockPlacedByCall {
+            stack,
+            placer,
+            pos,
+            state,
+            face,
+            click,
+        });
+        // JS mods: `starlingOn("on_block_placed_by", …)` — listen only: the
+        // block is already in the world.
+        let payload = format!(
+            "{{\"item\":{},\"count\":{},\"player\":{},\"pos\":[{},{},{}],\"state\":{},\"face\":{}}}",
+            js_mods::js_json_str(&stack.item),
+            stack.count,
+            placer
+                .map(|p| format!("\"{:032x}\"", p.uuid()))
+                .unwrap_or_else(|| "null".to_owned()),
+            pos[0],
+            pos[1],
+            pos[2],
+            state.0,
+            js_mods::js_json_str(match face {
+                mod_api::BlockFace::Down => "down",
+                mod_api::BlockFace::Up => "up",
+                mod_api::BlockFace::North => "north",
+                mod_api::BlockFace::South => "south",
+                mod_api::BlockFace::West => "west",
+                mod_api::BlockFace::East => "east",
+                _ => "unknown",
+            }),
+        );
+        horizon_mod_js::dispatch("on_block_placed_by", &payload);
     }
 
     /// Dispatch only for this stack's subscribers, without converting an

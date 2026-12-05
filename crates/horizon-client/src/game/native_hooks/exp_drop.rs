@@ -1,7 +1,42 @@
 use super::*;
+use super::js_mods;
+
 impl GameLevel<'_> {
     pub(in crate::game) fn native_exp_drop(&self, call: super::fire::ExpDropCall<'_>) {
-        self.fire_exp_drop(call);
+        let super::fire::ExpDropCall {
+            dimension,
+            pos,
+            state,
+            block_entity,
+            breaker,
+            tool,
+            experience,
+        } = call;
+        self.fire_exp_drop(super::fire::ExpDropCall {
+            dimension,
+            pos,
+            state,
+            block_entity,
+            breaker,
+            tool,
+            experience,
+        });
+        // JS mods: `starlingOn("exp_drop", …)`. The handler's JSON return may
+        // set `{"experience":n}` for that much instead (0 drops none).
+        let payload = format!(
+            "{{\"dimension\":{},\"pos\":[{},{},{}],\"state\":{},\"experience\":{}}}",
+            js_mods::js_json_str(dimension.key().id()),
+            pos.x,
+            pos.y,
+            pos.z,
+            state.0,
+            experience.map(|e| e.to_string()).unwrap_or_else(|| "null".to_owned()),
+        );
+        if let Some(reply) = js_mods::js_reply("exp_drop", payload)
+            && let Some(amount) = reply.get("experience").and_then(|e| e.as_i64())
+        {
+            *experience = Some(amount.clamp(0, i32::MAX as i64) as i32);
+        }
     }
 }
 

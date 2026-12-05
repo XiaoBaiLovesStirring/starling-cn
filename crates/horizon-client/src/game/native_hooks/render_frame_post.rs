@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -20,5 +21,8 @@ impl Game<'_> {
         partial_tick: f32,
     ) {
         self.fire_render_frame_post(elapsed, world_partial_tick, partial_tick);
+        // JS mods: `starlingOn("render_frame_post", …)`. High-frequency, so
+        // the payload is empty.
+        js_mods::js_reply("render_frame_post", "{}".into());
     }
 }

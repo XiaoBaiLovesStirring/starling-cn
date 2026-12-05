@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -15,5 +16,27 @@ impl Game<'_> {
         actor: Option<&GameRuleActor<'_>>,
     ) {
         self.fire_game_rule_changed(rule, value, actor);
+        // JS mods: `starlingOn("game_rule_changed", …)`. Listen only.
+        let value_json = match value {
+            GameRuleValue::Bool(value) => format!("{value}"),
+            GameRuleValue::Int(value) => format!("{value}"),
+        };
+        let actor_json = actor
+            .map(|actor| {
+                format!(
+                    "{{\"player\":\"{:032x}\",\"entity\":{},\"name\":{}}}",
+                    actor.uuid,
+                    actor.entity_id,
+                    js_mods::js_json_str(actor.name),
+                )
+            })
+            .unwrap_or_else(|| "null".into());
+        let payload = format!(
+            "{{\"rule\":{},\"value\":{},\"actor\":{}}}",
+            js_mods::js_json_str(rule),
+            value_json,
+            actor_json,
+        );
+        js_mods::js_reply("game_rule_changed", payload);
     }
 }

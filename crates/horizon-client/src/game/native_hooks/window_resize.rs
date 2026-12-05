@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -11,5 +12,10 @@ impl Game<'_> {
         gui_height: u32,
     ) {
         self.fire_window_resize(width, height, gui_width, gui_height);
+        // JS mods: `starlingOn("window_resize", …)`. Listen only.
+        let payload = format!(
+            "{{\"width\":{width},\"height\":{height},\"gui_width\":{gui_width},\"gui_height\":{gui_height}}}"
+        );
+        js_mods::js_reply("window_resize", payload);
     }
 }

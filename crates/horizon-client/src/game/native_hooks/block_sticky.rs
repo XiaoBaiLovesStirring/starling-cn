@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 impl GameLevel<'_> {
     /// `IBlockExtension.isSlimeBlock` for the piston structure resolver: `slime` starts with
@@ -11,6 +12,14 @@ impl GameLevel<'_> {
         slime: &mut bool,
     ) {
         self.fire_is_slime_block(dimension, state, slime);
+        // JS mods: `starlingOn("is_slime_block", …)`. The handler's JSON
+        // return may set `{"slime":true}` or `{"slime":false}`.
+        let payload = format!("{{\"state\":{},\"slime\":{}}}", state.0, slime);
+        if let Some(reply) = js_mods::js_reply("is_slime_block", payload)
+            && let Some(answer) = reply.get("slime").and_then(|s| s.as_bool())
+        {
+            *slime = answer;
+        }
     }
 
     /// `IBlockExtension.isStickyBlock` for the piston structure resolver: `sticky` starts with
@@ -23,6 +32,14 @@ impl GameLevel<'_> {
         sticky: &mut bool,
     ) {
         self.fire_is_sticky_block(dimension, state, sticky);
+        // JS mods: `starlingOn("is_sticky_block", …)`. The handler's JSON
+        // return may set `{"sticky":true}` or `{"sticky":false}`.
+        let payload = format!("{{\"state\":{},\"sticky\":{}}}", state.0, sticky);
+        if let Some(reply) = js_mods::js_reply("is_sticky_block", payload)
+            && let Some(answer) = reply.get("sticky").and_then(|s| s.as_bool())
+        {
+            *sticky = answer;
+        }
     }
 
     /// `IBlockExtension.canStickTo` for the piston structure resolver: `sticks` starts with
@@ -36,9 +53,19 @@ impl GameLevel<'_> {
         sticks: &mut bool,
     ) {
         self.fire_can_stick_to(dimension, state, other, sticks);
+        // JS mods: `starlingOn("can_stick_to", …)`. The handler's JSON
+        // return may set `{"sticks":true}` or `{"sticks":false}`.
+        let payload = format!(
+            "{{\"state\":{},\"other\":{},\"sticks\":{}}}",
+            state.0, other.0, sticks,
+        );
+        if let Some(reply) = js_mods::js_reply("can_stick_to", payload)
+            && let Some(answer) = reply.get("sticks").and_then(|s| s.as_bool())
+        {
+            *sticks = answer;
+        }
     }
 }
-
 impl GameLevel<'_> {
     /// `LevelAccess::adjust_is_slime_block`: the parts of `state` answer on an authoritative
     /// server, and `vanilla` stands elsewhere.

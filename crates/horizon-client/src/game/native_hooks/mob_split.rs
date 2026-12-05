@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -24,5 +25,24 @@ impl Game<'_> {
         cancel: &mut bool,
     ) {
         self.fire_mob_split(parent, kind, size, child_size, count, cancel);
+        // JS mods: `starlingOn("mob_split", …)`. The handler's JSON return
+        // may set `{"count":n}` (0 to 64: how many children spawn) or
+        // `{"cancel":true}` (no children).
+        let payload = format!(
+            "{{\"parent\":{},\"kind\":{},\"size\":{},\"child_size\":{},\"count\":{}}}",
+            parent,
+            js_mods::js_json_str(kind),
+            size,
+            child_size,
+            count,
+        );
+        if let Some(reply) = js_mods::js_reply("mob_split", payload) {
+            if reply.get("cancel").and_then(|c| c.as_bool()) == Some(true) {
+                *cancel = true;
+            }
+            if let Some(new_count) = reply.get("count").and_then(|c| c.as_u64()) {
+                *count = new_count.min(64) as u32;
+            }
+        }
     }
 }

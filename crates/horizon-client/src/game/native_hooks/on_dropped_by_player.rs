@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -13,6 +14,20 @@ impl Game<'_> {
         canceled: &mut bool,
     ) {
         self.fire_on_dropped_by_player(player, stack, all, canceled);
+        // JS mods: `starlingOn("on_dropped_by_player", …)`. The handler's
+        // JSON return may set `{"cancel":true}` to keep the stack in place.
+        let payload = format!(
+            "{{\"player\":\"{:032x}\",\"item\":{},\"count\":{},\"all\":{}}}",
+            player.uuid(),
+            js_mods::js_json_str(&stack.item),
+            stack.count,
+            all,
+        );
+        if let Some(reply) = js_mods::js_reply("on_dropped_by_player", payload)
+            && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+        {
+            *canceled = true;
+        }
     }
 }
 

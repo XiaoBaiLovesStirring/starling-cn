@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -21,5 +22,25 @@ impl Game<'_> {
         may_continue: &mut Option<bool>,
     ) {
         self.fire_can_continue_sleeping(entity, name, kind, pos, problem, may_continue);
+        // JS mods: `starlingOn("can_continue_sleeping", …)`. The handler's
+        // JSON return may set `{"continue":true}` (keep them asleep) or
+        // `{"continue":false}` (wake them); anything else is vanilla's.
+        let problem = problem.map(|p| match p {
+            SleepProblem::NotPossibleHere => "not_possible_here",
+            SleepProblem::NotPossibleNow => "not_possible_now",
+            _ => "other",
+        });
+        let payload = format!(
+            "{{\"entity\":\"{entity:032x}\",\"name\":{},\"kind\":{},\"pos\":[{},{},{}],\"problem\":{}}}",
+            js_mods::js_json_str(name),
+            js_mods::js_json_str(kind),
+            pos[0], pos[1], pos[2],
+            problem.map(js_mods::js_json_str).unwrap_or_else(|| "null".into()),
+        );
+        if let Some(reply) = js_mods::js_reply("can_continue_sleeping", payload)
+            && let Some(may) = reply.get("continue").and_then(|c| c.as_bool())
+        {
+            *may_continue = Some(may);
+        }
     }
 }

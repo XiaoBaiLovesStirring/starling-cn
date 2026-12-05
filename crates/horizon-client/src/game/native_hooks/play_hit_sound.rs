@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 use crate::game::Audio;
 use horizon_core::{geometry::Direction, position::BlockPos};
 
@@ -41,6 +42,26 @@ impl Game<'_> {
         &mut self,
         call: super::fire::PlayHitSoundCall<'_>,
     ) {
-        self.fire_play_hit_sound(call);
+        // JS mods: `starlingOn("play_hit_sound", …)`. The handler's JSON
+        // return may set `{"cancel":true}`: the hit sound is not played.
+        // `state` is the block's numeric id; `face` the struck side.
+        let payload = format!(
+            "{{\"state\":{},\"pos\":[{},{},{}],\"face\":\"{:?}\"}}",
+            call.state.0,
+            call.pos.x, call.pos.y, call.pos.z,
+            call.face,
+        );
+        let super::fire::PlayHitSoundCall { state, pos, face, cancel } = call;
+        self.fire_play_hit_sound(super::fire::PlayHitSoundCall {
+            state,
+            pos,
+            face,
+            cancel: &mut *cancel,
+        });
+        if let Some(reply) = js_mods::js_reply("play_hit_sound", payload)
+            && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+        {
+            *cancel = true;
+        }
     }
 }

@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -16,5 +17,21 @@ impl Game<'_> {
         cancel: &mut bool,
     ) {
         self.fire_player_xp_level_change(player, name, levels, cancel);
+        // JS mods: `starlingOn("player_xp_level_change", …)`. The handler's
+        // JSON return may set `{"cancel":true}` (the level stays) or
+        // `{"new_levels":n}` (the signed level delta to apply instead).
+        let payload = format!(
+            "{{\"player\":\"{player:032x}\",\"name\":{},\"levels\":{}}}",
+            js_mods::js_json_str(name),
+            *levels,
+        );
+        if let Some(reply) = js_mods::js_reply("player_xp_level_change", payload) {
+            if reply.get("cancel").and_then(|c| c.as_bool()) == Some(true) {
+                *cancel = true;
+            }
+            if let Some(new) = reply.get("new_levels").and_then(|l| l.as_i64()) {
+                *levels = new as i32;
+            }
+        }
     }
 }

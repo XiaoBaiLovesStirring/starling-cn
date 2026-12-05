@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -15,6 +16,22 @@ impl Game<'_> {
         answer: &mut Option<bool>,
     ) {
         self.fire_empty_contents(player, pos, hit, stack, answer);
+        // JS mods: `starlingOn("empty_contents", …)`. The handler's JSON
+        // return may set `{"answer":true}` (the contents were placed),
+        // `{"answer":false}` (it failed) or `{"answer":null}` (vanilla's).
+        let payload = format!(
+            "{{\"pos\":[{},{},{}],\"item\":{},\"count\":{}}}",
+            pos.x,
+            pos.y,
+            pos.z,
+            js_mods::js_json_str(&stack.item),
+            stack.count,
+        );
+        if let Some(reply) = js_mods::js_reply("empty_contents", payload)
+            && let Some(a) = reply.get("answer")
+        {
+            *answer = a.as_bool();
+        }
     }
 }
 

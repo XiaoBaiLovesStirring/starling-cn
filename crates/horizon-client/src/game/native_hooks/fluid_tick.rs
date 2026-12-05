@@ -13,6 +13,21 @@ impl GameLevel<'_> {
         cancel: &mut bool,
     ) {
         self.fire_fluid_tick(dimension, pos, fluid, cancel);
+        // JS mods: `starlingOn("fluid_tick", …)`. The handler's JSON return
+        // may set `{"cancel":true}` to stop the tick entirely. A
+        // high-frequency event: the payload stays minimal.
+        let payload = format!(
+            "{{\"pos\":[{},{},{}],\"fluid\":{}}}",
+            pos.x,
+            pos.y,
+            pos.z,
+            js_mods::js_json_str(fluid),
+        );
+        if let Some(reply) = js_mods::js_reply("fluid_tick", payload)
+            && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+        {
+            *cancel = true;
+        }
     }
 }
 

@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -10,6 +11,28 @@ impl Game<'_> {
         next: &mut mod_api::CameraType,
     ) {
         self.fire_camera_type_cycle(previous, next);
+        // JS mods: `starlingOn("camera_type", …)`. The handler's JSON return
+        // may set `{"new_camera_type":"first_person"}` (`third_person_back`,
+        // `third_person_front`); anything else is vanilla's cycle.
+        let name = |kind: mod_api::CameraType| match kind {
+            mod_api::CameraType::FirstPerson => "first_person",
+            mod_api::CameraType::ThirdPersonBack => "third_person_back",
+            mod_api::CameraType::ThirdPersonFront => "third_person_front",
+        };
+        let payload = format!(
+            "{{\"previous\":{},\"next\":{}}}",
+            js_mods::js_json_str(name(previous)),
+            js_mods::js_json_str(name(*next)),
+        );
+        if let Some(reply) = js_mods::js_reply("camera_type", payload)
+            && let Some(new) = reply.get("new_camera_type").and_then(|t| t.as_str())
+        {
+            *next = match new {
+                "third_person_back" => mod_api::CameraType::ThirdPersonBack,
+                "third_person_front" => mod_api::CameraType::ThirdPersonFront,
+                _ => mod_api::CameraType::FirstPerson,
+            };
+        }
     }
     /// The window's camera type (`Options.getCameraType`).
     pub(in crate::game) fn camera_type(&self) -> CameraType {

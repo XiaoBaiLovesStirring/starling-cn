@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -13,5 +14,19 @@ impl Game<'_> {
         pathfindable: &mut bool,
     ) {
         self.fire_is_pathfindable(state, kind, pathfindable);
+        // JS mods: `starlingOn("is_pathfindable", …)`. The handler's JSON
+        // return may set `{"pathfindable":true|false}`: whether a path of
+        // `kind` may go through the block `state` (its numeric id).
+        let payload = format!(
+            "{{\"state\":{},\"kind\":\"{:?}\",\"pathfindable\":{}}}",
+            state.0,
+            kind,
+            pathfindable,
+        );
+        if let Some(reply) = js_mods::js_reply("is_pathfindable", payload)
+            && let Some(answer) = reply.get("pathfindable").and_then(|p| p.as_bool())
+        {
+            *pathfindable = answer;
+        }
     }
 }

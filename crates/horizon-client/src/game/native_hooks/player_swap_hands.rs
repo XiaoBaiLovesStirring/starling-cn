@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 impl Game<'_> {
     /// Heard before a non-spectator player's swap-hands action.
@@ -20,5 +21,18 @@ impl Game<'_> {
         cancel: &mut bool,
     ) {
         self.fire_player_swap_hands(player, name, to_main_hand, to_off_hand, cancel);
+        // JS mods: `starlingOn("player_swap_hands", …)`. The handler's JSON
+        // return may set `{"cancel":true}`: the items stay where they are.
+        if !*cancel {
+            let payload = format!(
+                "{{\"player\":\"{player:032x}\",\"name\":{}}}",
+                js_mods::js_json_str(name),
+            );
+            if let Some(reply) = js_mods::js_reply("player_swap_hands", payload)
+                && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+            {
+                *cancel = true;
+            }
+        }
     }
 }

@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -15,6 +16,25 @@ impl Game<'_> {
         applicable: &mut Option<mod_api::EffectApplicable>,
     ) {
         self.fire_mob_effect_applicable(entity, effect, applicable);
+        // JS mods: `starlingOn("mob_effect_applicable", …)`. The handler's
+        // JSON return may set `{"applicable":"allow"}` or
+        // `{"applicable":"deny"}`; anything else is the vanilla tag check.
+        if applicable.is_none() {
+            let payload = format!(
+                "{{\"entity\":{},\"effect\":{}}}",
+                entity.id(),
+                mod_api::__private::parts_installation::effect_key_slot(effect),
+            );
+            if let Some(reply) = js_mods::js_reply("mob_effect_applicable", payload)
+                && let Some(answer) = reply.get("applicable").and_then(|a| a.as_str())
+            {
+                match answer {
+                    "allow" => *applicable = Some(mod_api::EffectApplicable::Allow),
+                    "deny" => *applicable = Some(mod_api::EffectApplicable::Deny),
+                    _ => {}
+                }
+            }
+        }
     }
     /// `LivingEntity.hurtServer`, past its guards (invulnerable, dead, fire
     /// with fire resistance), is about to hurt entity `entity` of type `kind`
@@ -71,6 +91,21 @@ impl Game<'_> {
         cancel: &mut bool,
     ) {
         self.fire_mob_effect_expired(entity, effect, amplifier, cancel);
+        // JS mods: `starlingOn("mob_effect_expired", …)`. The handler's JSON
+        // return may set `{"cancel":true}`: the effect stays one more tick.
+        if !*cancel {
+            let payload = format!(
+                "{{\"entity\":{},\"effect\":{},\"amplifier\":{}}}",
+                entity.id(),
+                mod_api::__private::parts_installation::effect_key_slot(effect),
+                amplifier,
+            );
+            if let Some(reply) = js_mods::js_reply("mob_effect_expired", payload)
+                && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+            {
+                *cancel = true;
+            }
+        }
     }
     /// NeoForge's `MobEffectEvent.Remove`, vanilla `LivingEntity.removeEffect`:
     /// the effect `effect` on the living entity `entity` is about to be
@@ -85,5 +120,20 @@ impl Game<'_> {
         cancel: &mut bool,
     ) {
         self.fire_mob_effect_remove(entity, effect, amplifier, cancel);
+        // JS mods: `starlingOn("mob_effect_remove", …)`. The handler's JSON
+        // return may set `{"cancel":true}`: the effect stays.
+        if !*cancel {
+            let payload = format!(
+                "{{\"entity\":{},\"effect\":{},\"amplifier\":{}}}",
+                entity.id(),
+                mod_api::__private::parts_installation::effect_key_slot(effect),
+                amplifier,
+            );
+            if let Some(reply) = js_mods::js_reply("mob_effect_remove", payload)
+                && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+            {
+                *cancel = true;
+            }
+        }
     }
 }

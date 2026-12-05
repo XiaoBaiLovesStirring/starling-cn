@@ -27,6 +27,9 @@ impl Game<'_> {
         partial_tick: f32,
     ) {
         self.fire_render_frame_pre(elapsed, world_partial_tick, partial_tick);
+        // JS mods: `starlingOn("render_frame_pre", …)`. High-frequency, so
+        // the payload is empty.
+        js_mods::js_reply("render_frame_pre", "{}".into());
     }
 }
 

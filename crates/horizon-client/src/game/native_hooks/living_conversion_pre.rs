@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -18,5 +19,20 @@ impl Game<'_> {
         cancel: &mut bool,
     ) {
         self.fire_living_conversion_pre(entity, kind, outcome, cancel);
+        // JS mods: `starlingOn("living_conversion_pre", …)`. The handler's
+        // JSON return may set `{"cancel":true}`: the mob stays as it is.
+        if !*cancel {
+            let payload = format!(
+                "{{\"entity\":{},\"kind\":{},\"outcome\":{}}}",
+                entity,
+                js_mods::js_json_str(kind),
+                js_mods::js_json_str(outcome),
+            );
+            if let Some(reply) = js_mods::js_reply("living_conversion_pre", payload)
+                && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+            {
+                *cancel = true;
+            }
+        }
     }
 }

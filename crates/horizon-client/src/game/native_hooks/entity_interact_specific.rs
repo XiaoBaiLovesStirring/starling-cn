@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 impl Game<'_> {
     /// a right-click on an entity with the point clicked (`native_entity_interact_specific`).
@@ -11,6 +12,26 @@ impl Game<'_> {
         claimed: &mut bool,
     ) {
         self.fire_entity_interact_specific(entity, kind, stack, location, claimed);
+        // JS mods: `starlingOn("entity_interact_specific", …)`. The handler's
+        // JSON return may set `{"cancel":true}`: the click is claimed and
+        // the vanilla interaction does not run.
+        if !*claimed {
+            let item = stack
+                .map(|stack| js_mods::js_json_str(&stack.item))
+                .unwrap_or_else(|| "null".to_owned());
+            let payload = format!(
+                "{{\"entity\":{},\"kind\":{},\"item\":{},\"location\":[{},{},{}]}}",
+                entity,
+                js_mods::js_json_str(kind),
+                item,
+                location[0], location[1], location[2],
+            );
+            if let Some(reply) = js_mods::js_reply("entity_interact_specific", payload)
+                && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+            {
+                *claimed = true;
+            }
+        }
     }
 }
 

@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -19,5 +20,16 @@ impl Game<'_> {
         amount_removed: u32,
     ) {
         self.fire_item_smelted(player, player_entity_id, stack, amount_removed);
+        // JS mods: `starlingOn("item_smelted", …)` — listen only: the take
+        // has already happened.
+        let payload = format!(
+            "{{\"player\":\"{player:032x}\",\"item\":{},\"count\":{},\"amount_removed\":{}}}",
+            stack
+                .map(|s| js_mods::js_json_str(&s.item))
+                .unwrap_or_else(|| "null".to_owned()),
+            stack.map(|s| s.count.to_string()).unwrap_or_else(|| "null".to_owned()),
+            amount_removed,
+        );
+        horizon_mod_js::dispatch("item_smelted", &payload);
     }
 }

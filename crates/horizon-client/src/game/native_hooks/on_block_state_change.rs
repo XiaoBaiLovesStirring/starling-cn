@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 impl GameLevel<'_> {
     /// `IBlockExtension.onBlockStateChange`: a write through `Level.setBlock` held and the
@@ -15,6 +16,13 @@ impl GameLevel<'_> {
         predicted: bool,
     ) {
         self.fire_on_block_state_change(dimension, pos, state, old, new, predicted);
+        // JS mods: `starlingOn("block_state_change", …)` — listen only. A
+        // high-frequency event: the payload stays minimal (pos and the ids).
+        let payload = format!(
+            "{{\"pos\":[{},{},{}],\"old\":{},\"new\":{}}}",
+            pos.x, pos.y, pos.z, old.0, new.0,
+        );
+        horizon_mod_js::dispatch("block_state_change", &payload);
     }
 
     /// The states whose parts hear a change from `old` to `new`: `old`'s, then `new`'s when

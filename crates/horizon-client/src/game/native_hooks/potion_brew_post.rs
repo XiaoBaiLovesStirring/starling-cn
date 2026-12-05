@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -14,5 +15,23 @@ impl Game<'_> {
         stacks: &mut [Option<ItemStack>; 5],
     ) {
         self.fire_potion_brew_post(pos, stacks);
+        // JS mods: `starlingOn("potion_brew_post", …)` — listen only: the
+        // brew has already happened.
+        let listed: Vec<String> = stacks
+            .iter()
+            .map(|slot| {
+                slot.as_ref()
+                    .map(|s| js_mods::js_json_str(&s.item))
+                    .unwrap_or_else(|| "null".to_owned())
+            })
+            .collect();
+        let payload = format!(
+            "{{\"pos\":[{},{},{}],\"stacks\":[{}]}}",
+            pos[0],
+            pos[1],
+            pos[2],
+            listed.join(","),
+        );
+        horizon_mod_js::dispatch("potion_brew_post", &payload);
     }
 }

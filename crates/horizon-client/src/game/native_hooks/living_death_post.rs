@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -11,6 +12,15 @@ impl Game<'_> {
         attacker: u32,
     ) {
         self.fire_living_death_post(entity, damage_type, attacker);
+        // JS mods: `starlingOn("living_death_post", …)`, listen only: the
+        // death is already finished, so nothing can change it.
+        let payload = format!(
+            "{{\"entity\":{},\"damage_type\":{},\"attacker\":{}}}",
+            entity,
+            js_mods::js_json_str(damage_type),
+            attacker,
+        );
+        js_mods::js_reply("living_death_post", payload);
     }
 }
 

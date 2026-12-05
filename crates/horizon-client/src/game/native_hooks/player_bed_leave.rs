@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 use std::cell::RefCell;
 
 thread_local! {
@@ -53,6 +54,14 @@ impl Game<'_> {
         WAKING.with_borrow_mut(|waking| waking.push(player));
         let _heard = Heard(player);
         self.fire_player_bed_leave(player, name, pos, wake_immediately, update_level);
+        // JS mods: `starlingOn("player_bed_leave", …)`. Listen only.
+        let payload = format!(
+            "{{\"player\":\"{player:032x}\",\"name\":{},\"pos\":[{},{},{}],\"wake_immediately\":{},\"update_level\":{}}}",
+            js_mods::js_json_str(name),
+            pos[0], pos[1], pos[2],
+            wake_immediately, update_level,
+        );
+        js_mods::js_reply("player_bed_leave", payload);
     }
 }
 

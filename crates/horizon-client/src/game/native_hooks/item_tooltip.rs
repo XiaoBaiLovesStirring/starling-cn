@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -15,6 +16,34 @@ impl Game<'_> {
         &self,
         call: mod_api::__private::ItemTooltipCall<'_>,
     ) {
-        self.fire_item_tooltip(call);
+        let mod_api::__private::ItemTooltipCall {
+            player,
+            player_entity_id,
+            stack,
+            display,
+            advanced,
+            creative,
+            lines,
+        } = call;
+        self.fire_item_tooltip(mod_api::__private::ItemTooltipCall {
+            player,
+            player_entity_id,
+            stack,
+            display,
+            advanced,
+            creative,
+            lines,
+        });
+        // JS mods: `starlingOn("item_tooltip", …)` — listen only: the lines
+        // carry layout-ready `Text` values a JSON handler cannot rebuild. A
+        // per-frame event: the payload stays minimal.
+        let item = mod_api::__private::item_key_id(stack.item()).unwrap_or("unknown");
+        let payload = format!(
+            "{{\"item\":{},\"count\":{},\"lines\":{}}}",
+            js_mods::js_json_str(item),
+            stack.count(),
+            lines.len(),
+        );
+        horizon_mod_js::dispatch("item_tooltip", &payload);
     }
 }

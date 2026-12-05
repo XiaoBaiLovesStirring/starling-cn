@@ -41,6 +41,50 @@ impl GameLevel<'_> {
         drops: &mut Vec<ItemStack>,
     ) {
         self.fire_container_loot_filled(context, drops);
+        // JS mods: `starlingOn("container_loot_filled", …)`. The handler's
+        // JSON return may set `{"drops":[{"item":"…","count":n},…]}` to
+        // replace the list (plain stacks, without components).
+        let listed: Vec<String> = drops
+            .iter()
+            .map(|stack| {
+                format!(
+                    "{{\"item\":{},\"count\":{}}}",
+                    js_mods::js_json_str(&stack.item),
+                    stack.count,
+                )
+            })
+            .collect();
+        let payload = format!(
+            "{{\"table\":{},\"dimension\":{},\"block\":{},\"entity\":{},\"drops\":[{}]}}",
+            js_mods::js_json_str(context.table),
+            js_mods::js_json_str(context.dimension),
+            context
+                .block
+                .map(|[x, y, z]| format!("[{x},{y},{z}]"))
+                .unwrap_or_else(|| "null".to_owned()),
+            context
+                .entity
+                .map(|e| e.to_string())
+                .unwrap_or_else(|| "null".to_owned()),
+            listed.join(","),
+        );
+        if let Some(reply) = js_mods::js_reply("container_loot_filled", payload)
+            && let Some(list) = reply.get("drops").and_then(|d| d.as_array())
+        {
+            let parsed: Vec<ItemStack> = list
+                .iter()
+                .filter_map(|stack| {
+                    let item = stack.get("item")?.as_str()?;
+                    let count = stack
+                        .get("count")
+                        .and_then(|c| c.as_u64())
+                        .unwrap_or(1)
+                        .max(1) as u32;
+                    Some(ItemStack::new(item, count))
+                })
+                .collect();
+            *drops = parsed;
+        }
         drops.retain(|stack| stack.count > 0 && &*stack.item != "minecraft:air");
     }
 }

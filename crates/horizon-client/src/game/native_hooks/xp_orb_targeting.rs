@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -19,5 +20,14 @@ impl Game<'_> {
         following: &mut Option<PlayerRef>,
     ) {
         self.fire_xp_orb_targeting(orb, scan_distance, following);
+        // JS mods: `starlingOn("xp_orb_targeting", …)`, listen only (picking
+        // another player needs a `PlayerRef`, which JSON cannot hand back).
+        // Asked every orb tick, so the payload stays minimal.
+        let payload = format!(
+            "{{\"orb\":{},\"scan_distance\":{}}}",
+            orb.id(),
+            scan_distance,
+        );
+        js_mods::js_reply("xp_orb_targeting", payload);
     }
 }

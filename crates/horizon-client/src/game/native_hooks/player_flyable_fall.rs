@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -16,5 +17,13 @@ impl Game<'_> {
         multiplier: f32,
     ) {
         self.fire_player_flyable_fall(player, player_entity_id, name, distance, multiplier);
+        // JS mods: `starlingOn("player_flyable_fall", …)`. Listen only.
+        let payload = format!(
+            "{{\"player\":\"{player:032x}\",\"entity\":{},\"name\":{},\"distance\":{},\"multiplier\":{}}}",
+            player_entity_id,
+            js_mods::js_json_str(name),
+            distance, multiplier,
+        );
+        js_mods::js_reply("player_flyable_fall", payload);
     }
 }

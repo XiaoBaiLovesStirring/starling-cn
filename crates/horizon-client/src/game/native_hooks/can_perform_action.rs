@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -14,5 +15,18 @@ impl Game<'_> {
         can_perform: &mut bool,
     ) {
         self.fire_can_perform_action(stack, ability, can_perform);
+        // JS mods: `starlingOn("can_perform_action", …)`. The handler's JSON
+        // return may set `{"can_perform":true}` or `{"can_perform":false}`.
+        let payload = format!(
+            "{{\"item\":{},\"ability\":{},\"can_perform\":{}}}",
+            js_mods::js_json_str(&stack.item),
+            js_mods::js_json_str(ability),
+            can_perform,
+        );
+        if let Some(reply) = js_mods::js_reply("can_perform_action", payload)
+            && let Some(answer) = reply.get("can_perform").and_then(|a| a.as_bool())
+        {
+            *can_perform = answer;
+        }
     }
 }

@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 impl GameLevel<'_> {
     /// A crop-like block at `pos` is about to grow on a random tick
@@ -19,6 +20,26 @@ impl GameLevel<'_> {
         result: &mut TriState,
     ) {
         self.fire_crop_grow_pre(dimension, pos, state, result);
+        // JS mods: `starlingOn("crop_grow", …)`. The handler's JSON return
+        // may set `{"result":"true"}` (grow now), `{"result":"false"}` (do
+        // not grow) or `{"cancel":true}` (as "false"). Anything else keeps
+        // vanilla's chance. High-frequency: the payload stays minimal.
+        if *result == TriState::Default {
+            let payload = format!(
+                "{{\"pos\":[{},{},{}],\"state\":{}}}",
+                pos.x, pos.y, pos.z, state.0,
+            );
+            if let Some(reply) = js_mods::js_reply("crop_grow", payload) {
+                if reply.get("cancel").and_then(|c| c.as_bool()) == Some(true) {
+                    *result = TriState::False;
+                }
+                match reply.get("result").and_then(|r| r.as_str()) {
+                    Some("true") | Some("grow") => *result = TriState::True,
+                    Some("false") | Some("deny") => *result = TriState::False,
+                    _ => {}
+                }
+            }
+        }
     }
 
     /// A crop-like block grew (NeoForge's `CropGrowEvent.Post`).
@@ -34,5 +55,11 @@ impl GameLevel<'_> {
         state: BlockStateId,
     ) {
         self.fire_crop_grow_post(dimension, pos, original_state, state);
+        // JS mods: `starlingOn("crop_grow_post", …)` — listen only.
+        let payload = format!(
+            "{{\"pos\":[{},{},{}],\"original_state\":{},\"state\":{}}}",
+            pos.x, pos.y, pos.z, original_state.0, state.0,
+        );
+        horizon_mod_js::dispatch("crop_grow_post", &payload);
     }
 }

@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -15,5 +16,20 @@ impl Game<'_> {
         enchantments: &[(std::sync::Arc<str>, u32)],
     ) {
         self.fire_player_enchant_item(player, player_entity_id, item, enchantments);
+        // JS mods: `starlingOn("player_enchant_item", …)` — listen only: the
+        // levels are already paid and the enchantments applied.
+        let listed: Vec<String> = enchantments
+            .iter()
+            .map(|(id, level)| {
+                format!("{{\"id\":{},\"level\":{}}}", js_mods::js_json_str(id), level)
+            })
+            .collect();
+        let payload = format!(
+            "{{\"player\":\"{player:032x}\",\"item\":{},\"count\":{},\"enchantments\":[{}]}}",
+            js_mods::js_json_str(&item.item),
+            item.count,
+            listed.join(","),
+        );
+        horizon_mod_js::dispatch("player_enchant_item", &payload);
     }
 }

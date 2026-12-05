@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 impl HitLevel<'_> {
     /// `Block.fallOn`: entity `entity` of type `kind` landed on `state` at `pos` after falling
@@ -9,14 +10,97 @@ impl HitLevel<'_> {
     /// every requested API LandingWrite before committing damage or the engine write
     /// queue; an invalid state refuses the whole callback's output.
     pub(in crate::game) fn native_fall_on(&mut self, call: super::fire::FallOnCall<'_>) {
-        self.fire_fall_on(call);
+        let super::fire::FallOnCall {
+            dimension,
+            entity,
+            kind,
+            state,
+            pos,
+            distance,
+            damage,
+            writes,
+        } = call;
+        self.fire_fall_on(super::fire::FallOnCall {
+            dimension,
+            entity,
+            kind,
+            state,
+            pos,
+            distance,
+            damage,
+            writes,
+        });
+        // JS mods: `starlingOn("fall_on", …)`. The handler's JSON return may
+        // set `{"new_damage":n}` (0 keeps the landing silent and unhurt).
+        let payload = format!(
+            "{{\"dimension\":{},\"entity\":{},\"kind\":{},\"pos\":[{},{},{}],\"state\":{},\"distance\":{},\"damage\":{}}}",
+            js_mods::js_json_str(dimension),
+            entity,
+            js_mods::js_json_str(kind),
+            pos.x,
+            pos.y,
+            pos.z,
+            state.0,
+            distance,
+            *damage,
+        );
+        if let Some(reply) = js_mods::js_reply("fall_on", payload)
+            && let Some(new) = reply.get("new_damage").and_then(|d| d.as_f64())
+        {
+            *damage = new as f32;
+        }
     }
     /// `Block.bounceOn`: entity `entity` of type `kind` bounced off `state` at `pos` and fell
     /// `fall_distance` blocks. `movement` is the movement the bounce leaves it, before
     /// vanilla sets it: change it to change what the entity keeps. Players and mobs bounce
     /// here; dropped items and the other entities do not yet.
     pub(in crate::game) fn native_bounce_on(&mut self, call: super::fire::BounceOnCall<'_>) {
-        self.fire_bounce_on(call);
+        let super::fire::BounceOnCall {
+            dimension,
+            entity,
+            kind,
+            state,
+            pos,
+            fall_distance,
+            movement,
+        } = call;
+        self.fire_bounce_on(super::fire::BounceOnCall {
+            dimension,
+            entity,
+            kind,
+            state,
+            pos,
+            fall_distance,
+            movement,
+        });
+        // JS mods: `starlingOn("bounce_on", …)`. The handler's JSON return
+        // may set `{"movement":[x,y,z]}` for the motion the bounce leaves.
+        let payload = format!(
+            "{{\"dimension\":{},\"entity\":{},\"kind\":{},\"pos\":[{},{},{}],\"state\":{},\"fall_distance\":{},\"movement\":[{},{},{}]}}",
+            js_mods::js_json_str(dimension),
+            entity,
+            js_mods::js_json_str(kind),
+            pos.x,
+            pos.y,
+            pos.z,
+            state.0,
+            fall_distance,
+            movement[0],
+            movement[1],
+            movement[2],
+        );
+        if let Some(reply) = js_mods::js_reply("bounce_on", payload)
+            && let Some(new) = reply.get("movement").and_then(|m| m.as_array())
+            && new.len() == 3
+        {
+            let values: Vec<f64> = new
+                .iter()
+                .filter_map(|v| v.as_f64())
+                .collect();
+            if values.len() == 3 {
+                *movement = [values[0], values[1], values[2]];
+            }
+        }
     }
 }
 

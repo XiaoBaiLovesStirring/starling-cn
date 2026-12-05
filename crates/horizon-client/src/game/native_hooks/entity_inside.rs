@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl HitLevel<'_> {
@@ -14,7 +15,21 @@ impl HitLevel<'_> {
         &mut self,
         call: super::fire::EntityInsideCall<'_>,
     ) {
+        // JS mods: `starlingOn("entity_inside", …)`, listen only: the writes
+        // and effects are a typed edit surface, which JSON cannot carry.
+        // High-frequency, so the payload stays small.
+        let payload = format!(
+            "{{\"entity\":{},\"kind\":{},\"state\":{},\"pos\":[{},{},{}],\"precise\":{}}}",
+            call.entity,
+            js_mods::js_json_str(call.kind),
+            call.state.0,
+            call.pos.x,
+            call.pos.y,
+            call.pos.z,
+            call.precise,
+        );
         self.fire_entity_inside(call);
+        js_mods::js_reply("entity_inside", payload);
     }
 }
 

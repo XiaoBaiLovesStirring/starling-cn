@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -27,5 +28,23 @@ impl Game<'_> {
         cancel: &mut bool,
     ) {
         self.fire_baby_entity_spawn(parent, partner, player, player_entity_id, kind, cancel);
+        // JS mods: `starlingOn("baby_entity_spawn", …)`. The handler's JSON
+        // return may set `{"cancel":true}`: no baby, no experience and no
+        // advancement, but the parents still rest and lose their love.
+        if !*cancel {
+            let payload = format!(
+                "{{\"parent\":{},\"partner\":{},\"player\":\"{}\",\"player_entity_id\":{},\"kind\":{}}}",
+                parent,
+                partner,
+                player.map_or(String::new(), |player| format!("{player:032x}")),
+                player_entity_id.map_or(0, |id| id),
+                js_mods::js_json_str(kind),
+            );
+            if let Some(reply) = js_mods::js_reply("baby_entity_spawn", payload)
+                && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+            {
+                *cancel = true;
+            }
+        }
     }
 }

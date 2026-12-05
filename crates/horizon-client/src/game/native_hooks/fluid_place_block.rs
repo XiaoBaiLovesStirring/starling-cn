@@ -15,5 +15,20 @@ impl GameLevel<'_> {
         cancel: &mut bool,
     ) {
         self.fire_fluid_place_block(dimension, pos, liquid_pos, state, new_state, cancel);
+        // JS mods: `starlingOn("fluid_place_block", …)`. The handler's JSON
+        // return may set `{"cancel":true}` (no placement) or
+        // `{"new_state":n}` for the state placed instead.
+        let payload = format!(
+            "{{\"pos\":[{},{},{}],\"liquid_pos\":[{},{},{}],\"state\":{}}}",
+            pos.x, pos.y, pos.z, liquid_pos.x, liquid_pos.y, liquid_pos.z, state.0,
+        );
+        if let Some(reply) = js_mods::js_reply("fluid_place_block", payload) {
+            if reply.get("cancel").and_then(|c| c.as_bool()) == Some(true) {
+                *cancel = true;
+            }
+            if let Some(place) = reply.get("new_state").and_then(|s| s.as_u64()) {
+                *new_state = BlockStateId(place as u32);
+            }
+        }
     }
 }

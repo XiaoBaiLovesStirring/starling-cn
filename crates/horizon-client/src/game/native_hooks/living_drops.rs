@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -30,7 +31,43 @@ impl Game<'_> {
         &mut self,
         call: mod_api::__private::LivingDropsCall<'_>,
     ) {
-        self.fire_living_drops(call);
+        // Take the fields apart (every one but the two `&mut`s is `Copy`), so
+        // the payload is built after the fire and `cancel` stays reachable.
+        let mod_api::__private::LivingDropsCall {
+            entity,
+            kind,
+            player,
+            source,
+            recently_hit,
+            drops,
+            cancel,
+        } = call;
+        self.fire_living_drops(mod_api::__private::LivingDropsCall {
+            entity,
+            kind,
+            player,
+            source,
+            recently_hit,
+            drops: &mut *drops,
+            cancel: &mut *cancel,
+        });
+        // JS mods: `starlingOn("living_drops", …)`. The handler's JSON
+        // return may set `{"cancel":true}`: nothing drops. The drop list
+        // itself is not carried (it is a typed edit surface, not JSON).
+        let payload = format!(
+            "{{\"entity\":{},\"kind\":{},\"damage_type\":{},\"causing\":{},\"direct\":{},\"recently_hit\":{}}}",
+            entity,
+            js_mods::js_json_str(kind),
+            js_mods::js_json_str(source.damage_type),
+            source.causing,
+            source.direct,
+            recently_hit,
+        );
+        if let Some(reply) = js_mods::js_reply("living_drops", payload)
+            && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+        {
+            *cancel = true;
+        }
     }
     /// A dying mob `entity` of `kind` is about to roll its drop chance for
     /// the item `stack` in `slot` (`Mob.dropCustomDeathLoot`, NeoForge's

@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 impl HitLevel<'_> {
     /// NeoForge's `LivingUseTotemEvent`: a killing blow on entity `entity` of type `kind`
@@ -19,5 +20,23 @@ impl HitLevel<'_> {
         cancel: &mut bool,
     ) {
         self.fire_living_use_totem(entity, kind, source, hand, item, cancel);
+        // JS mods: `starlingOn("living_use_totem", …)`. The handler's JSON
+        // return may set `{"cancel":true}`: no protection, the entity dies
+        // and the item is kept.
+        if !*cancel {
+            let payload = format!(
+                "{{\"entity\":{},\"kind\":{},\"damage_type\":{},\"hand\":\"{:?}\",\"item\":{}}}",
+                entity,
+                js_mods::js_json_str(kind),
+                js_mods::js_json_str(source.damage_type),
+                hand,
+                js_mods::js_json_str(item),
+            );
+            if let Some(reply) = js_mods::js_reply("living_use_totem", payload)
+                && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+            {
+                *cancel = true;
+            }
+        }
     }
 }

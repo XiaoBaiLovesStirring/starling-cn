@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -12,6 +13,19 @@ impl Game<'_> {
         visibility: &mut f64,
     ) {
         self.fire_living_visibility(entity, looking, visibility);
+        // JS mods: `starlingOn("living_visibility", …)`. The handler's JSON
+        // return may set `{"visibility":n}` (never below 0: vanilla's floor).
+        let payload = format!(
+            "{{\"entity\":{},\"looking\":{},\"visibility\":{}}}",
+            entity.id(),
+            looking.map_or(0, |looking| looking.id()),
+            visibility,
+        );
+        if let Some(reply) = js_mods::js_reply("living_visibility", payload)
+            && let Some(new_visibility) = reply.get("visibility").and_then(|v| v.as_f64())
+        {
+            *visibility = new_visibility.max(0.0);
+        }
     }
 
     /// What a mod's `living_visibility` makes of `visibility` for the entity

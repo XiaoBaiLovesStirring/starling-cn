@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -16,5 +17,34 @@ impl Game<'_> {
         cancel: &mut bool,
     ) {
         self.fire_potion_brew_pre(pos, stacks, cancel);
+        // JS mods: `starlingOn("potion_brew_pre", …)`. The handler's JSON
+        // return may set `{"cancel":true}` to skip vanilla's brew (the slots
+        // then stay as the native mods left them).
+        let listed: Vec<String> = stacks
+            .iter()
+            .map(|slot| {
+                slot.as_ref()
+                    .map(|s| {
+                        format!(
+                            "{{\"item\":{},\"count\":{}}}",
+                            js_mods::js_json_str(&s.item),
+                            s.count,
+                        )
+                    })
+                    .unwrap_or_else(|| "null".to_owned())
+            })
+            .collect();
+        let payload = format!(
+            "{{\"pos\":[{},{},{}],\"stacks\":[{}]}}",
+            pos[0],
+            pos[1],
+            pos[2],
+            listed.join(","),
+        );
+        if let Some(reply) = js_mods::js_reply("potion_brew_pre", payload)
+            && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+        {
+            *cancel = true;
+        }
     }
 }
