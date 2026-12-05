@@ -1,0 +1,30 @@
+{
+    "elements": [
+        { "type": "rect", "x": 60, "y": 50, "w": 260, "h": 220, "color": "#E0101420" },
+        { "type": "text", "x": 76, "y": 60, "text": "可爱互动扩展 · 设置", "color": "#FFFFFFFF", "shadow": true },
+
+        { "type": "text", "x": 76, "y": 84, "text": "自动射箭", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "toggle_attack", "x": 230, "y": 78, "w": 70, "h": 20, "label": "{{attack}}" },
+
+        { "type": "text", "x": 76, "y": 110, "text": "爱心好感", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "toggle_happy", "x": 230, "y": 104, "w": 70, "h": 20, "label": "{{happy}}" },
+
+        { "type": "text", "x": 76, "y": 136, "text": "女儿语录", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "toggle_bubbles", "x": 230, "y": 130, "w": 70, "h": 20, "label": "{{bubbles}}" },
+
+        { "type": "text", "x": 76, "y": 162, "text": "潜行下肩", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "toggle_sneak", "x": 230, "y": 156, "w": 70, "h": 20, "label": "{{sneak}}" },
+
+        { "type": "text", "x": 76, "y": 188, "text": "警戒范围", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "range_minus", "x": 200, "y": 182, "w": 30, "h": 20, "label": "-" },
+        { "type": "text", "x": 240, "y": 188, "text": "{{range}} 格", "color": "#FFFFFFFF" },
+        { "type": "button", "id": "range_plus", "x": 284, "y": 182, "w": 30, "h": 20, "label": "+" },
+
+        { "type": "text", "x": 76, "y": 214, "text": "头顶姿势", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "pose_sit", "x": 160, "y": 208, "w": 44, "h": 20, "label": "坐 {{pose}}" },
+        { "type": "button", "id": "pose_lie", "x": 210, "y": 208, "w": 44, "h": 20, "label": "躺" },
+        { "type": "button", "id": "pose_stand", "x": 260, "y": 208, "w": 44, "h": 20, "label": "站" },
+
+        { "type": "button", "id": "close", "x": 180, "y": 240, "w": 100, "h": 22, "label": "关闭 (H)" }
+    ]
+}

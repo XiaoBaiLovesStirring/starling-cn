@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 impl HitLevel<'_> {
     /// NeoForge's `LivingDamageEvent.Post`: entity `entity` of type `kind` has been hurt by the
@@ -17,5 +18,14 @@ impl HitLevel<'_> {
         container: &mod_api::DamageContainer,
     ) {
         self.fire_living_damage_post(entity, kind, source, container);
+        // JS mods: `starlingOn("living_damage_post", …)` — listen only, the
+        // hit has landed. Payload: who was hurt, for how much.
+        let payload = format!(
+            "{{\"entity\":{},\"kind\":{},\"damage\":{}}}",
+            entity,
+            js_mods::js_json_str(kind),
+            container.new_damage(),
+        );
+        horizon_mod_js::dispatch("living_damage_post", &payload);
     }
 }

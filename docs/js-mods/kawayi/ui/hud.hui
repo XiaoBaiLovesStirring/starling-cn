@@ -1,0 +1,10 @@
+{
+    "elements": [
+        { "type": "rect", "x": 8, "y": 8, "w": 150, "h": 58, "color": "#AA101428" },
+        { "type": "text", "x": 14, "y": 12, "text": "{{name}} · {{state}}", "color": "#FFFFFFFF", "shadow": true },
+        { "type": "text", "x": 14, "y": 24, "text": "好感 {{favor}} · {{mood}}", "color": "#FFFFC0D8" },
+        { "type": "text", "x": 14, "y": 36, "text": "{{alert}}", "color": "#FFB0C0FF" },
+        { "type": "text", "x": 14, "y": 48, "text": "{{quote}}", "color": "#FFF0F0B0" },
+        { "type": "rect", "x": 158, "y": 8, "w": 2, "h": 58, "color": "#FF4060A0" }
+    ]
+}

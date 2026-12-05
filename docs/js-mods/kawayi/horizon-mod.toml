@@ -1,0 +1,9 @@
+# 可爱互动扩展（还原版）——车万女仆附属 TouhouMaid Kawayi 的 JS mod 还原。
+[mod]
+id = "kawayi"
+name = "车万女仆:可爱互动扩展"
+version = "1.0.0"
+description = "女仆上肩、警戒射箭、爱心好感、女儿语录、设置界面—— TouhouMaid Kawayi 还原版"
+
+[js]
+main = "src/mod.js"

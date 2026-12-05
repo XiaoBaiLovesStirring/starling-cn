@@ -12,5 +12,10 @@ impl Game<'_> {
         corners: &mut Corners,
     ) {
         self.fire_render_gui_post(draw, corners);
+        // JS mods: hear the HUD (`starlingOn("render_hud", …)`), then draw the
+        // registered HUI documents over it — the JS mods' HUD overlay, always
+        // on (their screens draw the same documents again, on top of theirs).
+        horizon_mod_js::dispatch("render_hud", "{}");
+        self.js_hui_draw(draw);
     }
 }
