@@ -1,0 +1,11 @@
+{
+    "elements": [
+        { "type": "rect", "x": 40, "y": 40, "w": 220, "h": 130, "color": "#C0101420" },
+        { "type": "text", "x": 56, "y": 52, "text": "{{title}}", "color": "#FFFFFFFF", "shadow": true },
+        { "type": "text", "x": 56, "y": 70, "text": "单次伤害上限 10", "color": "#FFB0C0D0" },
+        { "type": "text", "x": 56, "y": 84, "text": "H 开界面 / J 关界面", "color": "#FFB0C0D0" },
+        { "type": "item", "item": "minecraft:diamond_sword", "x": 210, "y": 48, "size": 32 },
+        { "type": "button", "id": "close", "x": 56, "y": 112, "w": 90, "h": 24, "label": "关闭" },
+        { "type": "button", "id": "hello", "x": 156, "y": 112, "w": 90, "h": 24, "label": "问好" }
+    ]
+}

@@ -700,6 +700,15 @@ pub struct Answered<T> {
     pub mod_id: &'static str,
 }
 
+impl<T> Answered<T> {
+    /// The game thread's own answer (the JS runtime answers as `"js"`): the
+    /// dispatch fills in an answering mod's id; this constructor lets the game
+    /// answer for its own side without a registry entry.
+    pub const fn new(answer: T, mod_id: &'static str) -> Self {
+        Self { answer, mod_id }
+    }
+}
+
 /// What a mod answers to `screen_opening` (`ScreenEvent.Opening`): the screen
 /// that was about to open does not. The first mod to answer wins.
 #[derive(Clone, Debug, PartialEq, Eq)]

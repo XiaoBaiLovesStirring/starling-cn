@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -22,5 +23,16 @@ impl Game<'_> {
         inputs: &[Option<ItemStack>],
     ) {
         self.fire_item_crafted(player, recipe, stack, inputs);
+        // JS mods: `starlingOn("item_crafted", …)` — listen only: the take has
+        // already happened. Payload: the recipe, the result and the grid size.
+        let item = &*stack.item;
+        let payload = format!(
+            "{{\"player\":\"{player:032x}\",\"recipe\":{},\"item\":{},\"count\":{},\"inputs\":{}}}",
+            js_mods::js_json_str(recipe),
+            js_mods::js_json_str(&item),
+            stack.count,
+            inputs.len(),
+        );
+        horizon_mod_js::dispatch("item_crafted", &payload);
     }
 }

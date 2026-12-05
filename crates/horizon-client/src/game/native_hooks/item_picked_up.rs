@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 use horizon_client::entities::ItemEntity;
 use horizon_client::join_seq::JoinList;
 use horizon_core::random::RandomSource;
@@ -22,6 +23,21 @@ impl Game<'_> {
         can_pickup: &mut TriState,
     ) {
         self.fire_item_picked_up(player, item, can_pickup);
+        // JS mods: `starlingOn("item_picked_up", …)`. The handler's JSON
+        // return may set `{"pickup":"allow"}` (take it despite its delay) or
+        // `{"pickup":"deny"}` (leave it there); anything else is vanilla's.
+        if *can_pickup == TriState::Default {
+            let payload = format!("{{\"player\":\"{player:032x}\"}}");
+            if let Some(reply) = js_mods::js_reply("item_picked_up", payload)
+                && let Some(pickup) = reply.get("pickup").and_then(|p| p.as_str())
+            {
+                match pickup {
+                    "allow" => *can_pickup = TriState::True,
+                    "deny" => *can_pickup = TriState::False,
+                    _ => {}
+                }
+            }
+        }
     }
 
     /// `player` picked up the whole stack of the ground item entity `item`

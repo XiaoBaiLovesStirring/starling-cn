@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -16,6 +17,17 @@ impl Game<'_> {
         canceled: &mut bool,
     ) {
         self.fire_item_toss(player, item, canceled);
+        // JS mods: `starlingOn("item_toss", …)`. The handler's JSON return may
+        // set `{"cancel":true}`: the item entity never joins the level (the
+        // items are already out of the inventory and are lost).
+        if !*canceled {
+            let payload = format!("{{\"player\":\"{player:032x}\"}}");
+            if let Some(reply) = js_mods::js_reply("item_toss", payload)
+                && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+            {
+                *canceled = true;
+            }
+        }
     }
 
     /// `Player.drop`'s item entity for `thrown`, at `at` with motion `v`

@@ -10,6 +10,11 @@ impl Game<'_> {
         modifiers: u32,
     ) {
         self.fire_screen_mouse_button_pressed_post(screen, button, modifiers);
+        // JS mods: the JS mods' own screen's HUI buttons click here. Tell JS
+        // which button it hit (`starlingOn("hui_click", …)`), topmost first.
+        if self.mod_screen().is_some() {
+            self.js_hui_click(screen.mouse, button);
+        }
     }
     /// A mouse release after the open screen's arms ran (`ScreenEvent.MouseButtonReleased.Post`).
     pub(in crate::game) fn native_screen_mouse_button_released_post(

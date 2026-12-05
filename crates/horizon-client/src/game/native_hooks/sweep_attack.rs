@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -19,5 +20,24 @@ impl Game<'_> {
         canceled: &mut bool,
     ) {
         self.fire_sweep_attack(target, vanilla_sweep, sweeping, canceled);
+        // JS mods: `starlingOn("sweep_attack", …)`. The handler's JSON return
+        // may set `{"sweeping":true|false}` to force or stop the sweep, or
+        // `{"cancel":true}` to leave vanilla's as it is.
+        if !*canceled {
+            let payload = format!(
+                "{{\"target\":{},\"vanilla_sweep\":{},\"sweeping\":{}}}",
+                js_mods::js_json_str(target),
+                vanilla_sweep,
+                sweeping,
+            );
+            if let Some(reply) = js_mods::js_reply("sweep_attack", payload) {
+                if let Some(value) = reply.get("sweeping").and_then(|s| s.as_bool()) {
+                    *sweeping = value;
+                }
+                if reply.get("cancel").and_then(|c| c.as_bool()) == Some(true) {
+                    *canceled = true;
+                }
+            }
+        }
     }
 }

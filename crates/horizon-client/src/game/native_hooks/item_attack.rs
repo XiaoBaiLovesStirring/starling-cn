@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -16,6 +17,23 @@ impl Game<'_> {
         canceled: &mut bool,
     ) {
         self.fire_on_left_click_entity(player, stack, entity, kind, canceled);
+        // JS mods: `starlingOn("item_attack", …)`. The handler's JSON return
+        // may set `{"cancel":true}` to end the attack before it lands.
+        if !*canceled {
+            let item = &*stack.item;
+            let payload = format!(
+                "{{\"item\":{},\"count\":{},\"entity\":{},\"kind\":{}}}",
+                js_mods::js_json_str(&item),
+                stack.count,
+                entity,
+                js_mods::js_json_str(kind),
+            );
+            if let Some(reply) = js_mods::js_reply("item_attack", payload)
+                && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+            {
+                *canceled = true;
+            }
+        }
     }
     /// `IItemExtension.onEntitySwing`: the player in place (`entity`) is
     /// about to swing `stack` in `hand`, where `LivingEntity.swing` starts.

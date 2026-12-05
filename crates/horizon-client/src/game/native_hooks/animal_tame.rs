@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
@@ -17,5 +18,19 @@ impl Game<'_> {
         cancel: &mut bool,
     ) {
         self.fire_animal_tame(tamer, tamer_entity_id, entity, kind, cancel);
+        // JS mods: `starlingOn("animal_tame", …)`. The handler's JSON return
+        // may set `{"cancel":true}`: the attempt fails as a failed roll does.
+        if !*cancel {
+            let payload = format!(
+                "{{\"tamer\":\"{tamer:032x}\",\"entity\":{},\"kind\":{}}}",
+                entity,
+                js_mods::js_json_str(kind),
+            );
+            if let Some(reply) = js_mods::js_reply("animal_tame", payload)
+                && reply.get("cancel").and_then(|c| c.as_bool()) == Some(true)
+            {
+                *cancel = true;
+            }
+        }
     }
 }

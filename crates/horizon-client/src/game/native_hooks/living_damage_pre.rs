@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 
 impl HitLevel<'_> {
     /// NeoForge's `LivingDamageEvent.Pre`: `LivingEntity.actuallyHurt` of entity `entity` of
@@ -26,7 +27,7 @@ impl HitLevel<'_> {
         let payload = format!(
             "{{\"entity\":{},\"kind\":{},\"new_damage\":{}}}",
             entity,
-            js_json_str(kind),
+            js_mods::js_json_str(kind),
             container.new_damage(),
         );
         if let Some(reply) = horizon_mod_js::dispatch("living_damage_pre", &payload)
@@ -42,22 +43,4 @@ impl HitLevel<'_> {
     }
 }
 
-/// One JSON string literal: escapes the control characters JS parsing trips on.
-fn js_json_str(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
 

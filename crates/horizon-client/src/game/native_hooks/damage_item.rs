@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 use crate::game::durability::Wearer;
 
 #[cfg(test)]
@@ -28,6 +29,29 @@ impl Game<'_> {
         #[cfg(test)]
         DISPATCHES.with(|count| count.set(count.get() + 1));
         self.fire_damage_item(stack, entity, amount, canceled, break_now);
+        // JS mods: `starlingOn("damage_item", …)`. The handler's JSON return
+        // may set `{"amount":n}` (0 or less leaves the item whole),
+        // `{"cancel":true}` for no wear or `{"break_now":true}` to break it.
+        if !*canceled {
+            let item = &*stack.item;
+            let payload = format!(
+                "{{\"item\":{},\"count\":{},\"amount\":{}}}",
+                js_mods::js_json_str(&item),
+                stack.count,
+                amount,
+            );
+            if let Some(reply) = js_mods::js_reply("damage_item", payload) {
+                if let Some(value) = reply.get("amount").and_then(|a| a.as_i64()) {
+                    *amount = value as i32;
+                }
+                if reply.get("cancel").and_then(|c| c.as_bool()) == Some(true) {
+                    *canceled = true;
+                }
+                if reply.get("break_now").and_then(|b| b.as_bool()) == Some(true) {
+                    *break_now = true;
+                }
+            }
+        }
     }
 }
 

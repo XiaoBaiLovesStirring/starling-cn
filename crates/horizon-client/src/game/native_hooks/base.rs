@@ -1,4 +1,5 @@
 use super::*;
+use super::js_mods;
 use mod_api::ModBlockEntity;
 impl GameLevel<'_> {
     /// Initial saved data for a declared block entity (`EntityBlock.newBlockEntity`),
@@ -1210,6 +1211,14 @@ impl Game<'_> {
         screen: &ScreenView<'_>,
     ) {
         self.fire_screen_render_post(draw, screen);
+        // JS mods: the JS mods' own screen draws its HUI documents here
+        // (`starling.registerHui(name, file)` + `starling.openScreen()`), and
+        // every open screen is heard as `screen_render` for dynamic text.
+        if self.mod_screen().is_some() {
+            let payload = format!("{{\"screen\":{}}}", js_mods::js_json_str(screen.id));
+            horizon_mod_js::dispatch("screen_render", &payload);
+            self.js_hui_draw(draw);
+        }
     }
     /// A mouse button went down over the open screen
     /// (`ScreenEvent.MouseButtonPressed.Pre`, vanilla's
