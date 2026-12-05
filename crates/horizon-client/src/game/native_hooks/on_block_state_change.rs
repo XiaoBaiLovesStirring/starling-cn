@@ -1,5 +1,4 @@
 use super::*;
-use super::js_mods;
 
 impl GameLevel<'_> {
     /// `IBlockExtension.onBlockStateChange`: a write through `Level.setBlock` held and the

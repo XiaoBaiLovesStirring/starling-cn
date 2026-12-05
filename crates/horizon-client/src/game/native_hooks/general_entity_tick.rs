@@ -13,5 +13,12 @@ impl Game<'_> {
         entity: mod_api::EntityRef,
     ) {
         self.fire_general_entity_tick(kind, entity);
+        // JS mods: `starlingOn("general_entity_tick", …)`. Listen-only:
+        // the tick belongs to a registered entity type the JS runtime does
+        // not own; the reply is ignored.
+        horizon_mod_js::dispatch(
+            "general_entity_tick",
+            &format!("{{\"kind\":{},\"id\":{}}}", js_mods::js_json_str(kind), entity.id()),
+        );
     }
 }

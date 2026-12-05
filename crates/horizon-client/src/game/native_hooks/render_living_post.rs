@@ -11,5 +11,15 @@ impl Game<'_> {
         draw: &mut BlockEntityDraw,
     ) {
         self.fire_render_living_post(entity, parts, draw);
+        // JS mods: `starlingOn("render_living_post", …)`. Listen-only —
+        // lets a JS mod overlay on top of an entity's model.
+        horizon_mod_js::dispatch(
+            "render_living_post",
+            &format!(
+                "{{\"id\":{},\"kind\":{}}}",
+                entity.id,
+                js_mods::js_json_str(entity.kind),
+            ),
+        );
     }
 }
