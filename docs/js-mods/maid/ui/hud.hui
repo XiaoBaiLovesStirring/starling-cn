@@ -1,0 +1,11 @@
+{
+    "elements": [
+        { "type": "rect", "x": 8, "y": 70, "w": 170, "h": 66, "color": "#AA281428" },
+        { "type": "text", "x": 14, "y": 74, "text": "女仆 · {{maid_state}}", "color": "#FFFFFFFF", "shadow": true },
+        { "type": "text", "x": 14, "y": 86, "text": "好感 {{favor}} · 收养 {{tamed}}", "color": "#FFFFC0D8" },
+        { "type": "text", "x": 14, "y": 98, "text": "{{alert}}", "color": "#FFB0C0FF" },
+        { "type": "text", "x": 14, "y": 110, "text": "{{quote}}", "color": "#FFF0F0B0" },
+        { "type": "text", "x": 14, "y": 122, "text": "{{hint}}", "color": "#FF90D0FF" },
+        { "type": "rect", "x": 178, "y": 70, "w": 2, "h": 66, "color": "#FF60A040" }
+    ]
+}

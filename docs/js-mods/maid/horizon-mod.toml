@@ -1,0 +1,9 @@
+# 车万女仆（还原版）—— Touhou Little Maid 的 JS mod 行为层。
+[mod]
+id = "maid"
+name = "车万女仆:行为扩展"
+version = "1.0.0"
+description = "女仆收养、好感、警戒、语录、状态卡——车万女仆本体还原版"
+
+[js]
+main = "src/mod.js"

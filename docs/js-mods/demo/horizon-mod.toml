@@ -1,10 +1,10 @@
-# 一个 JS mod 的包：名字、版本和入口脚本。
-[mod]
 id = "demo"
 name = "演示 mod"
 version = "0.1.0"
 description = "HUI 界面 + 武器伤害 + 物品事件的演示"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
 
-# JS mod 的入口脚本，相对本文件。
 [js]
-main = "src/mod.js"
+main = "mod.js"

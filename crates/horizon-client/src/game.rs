@@ -1697,6 +1697,10 @@ struct Game<'a> {
     contents_changing: Vec<(mod_api::LevelRef, BlockPos)>,
     /// The screen of a mod block's menu open on this client (`native_screen`).
     mod_screen: Option<native_hooks::OpenNativeScreen>,
+    /// `starling.playSound`/`starling.spawnParticle` actions the JS mods
+    /// queued, stashed in the client tick until a level round plays them
+    /// (`native_hooks::client_tick_pre` calls `with_level` for the stash).
+    js_mod_actions: Vec<horizon_mod_js::Command>,
     /// The players with each mod container open, by level (`tick_mod_container_viewers`).
     mod_container_viewers: HashMap<(&'static str, (i32, i32, i32)), u32>,
     /// Where item entities are, while the block entities tick (hoppers).
@@ -11230,6 +11234,7 @@ impl<'a> Game<'a> {
                 horizon_mod_runtime::dispatch_failures::dispatch_failure_counter(),
             contents_changing: Vec::new(),
             mod_screen: None,
+            js_mod_actions: Vec::new(),
             mod_container_viewers: HashMap::new(),
             item_columns: None,
             pickup_columns: None,

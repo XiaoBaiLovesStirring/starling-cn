@@ -16,11 +16,14 @@
 //! Beyond the events, a mod may call the action globals: `starling.log`,
 //! `starling.openScreen`/`starling.closeScreen` (the JS mods' own screen, drawn
 //! from HUI documents), `starling.registerHui(name, file)` (loads a `.hui`
-//! JSON document from the mod folder) and `starling.setHui(name, data)` (its
-//! `{{key}}` template values). Actions queue as [`Command`]s and [`drain_commands`]
-//! hands them to the game thread's tick, which plays them where a screen may
-//! open; HUI documents draw from `native_screen_render_post` and their buttons
-//! click from the screen's mouse hooks.
+//! JSON document from the mod folder), `starling.setHui(name, data)` (its
+//! `{{key}}` template values), `starling.playSound(sound, x, y, z, volume,
+//! pitch)` (a sound event at a position) and `starling.spawnParticle(options,
+//! x, y, z, count)` (particles at a position). Actions queue as [`Command`]s
+//! and [`drain_commands`] hands them to the game thread's tick, which plays
+//! them where a screen may open; HUI documents draw from
+//! `native_screen_render_post` and their buttons click from the screen's mouse
+//! hooks.
 
 use boa_engine::{js_string, Context, JsResult, JsValue, NativeFunction, Source};
 use std::{cell::RefCell, path::Path, path::PathBuf};
@@ -33,13 +36,30 @@ thread_local! {
 
 /// An action a JS mod asked for through the `starling.*` globals, queued until
 /// the game thread's tick drains it ([`drain_commands`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     /// Open the JS mods' own screen (`Game::mod_screen_open("js")`), which the
     /// registered HUI documents draw on.
     OpenScreen,
     /// Close it again (`Game::mod_screen_close("js")`).
     CloseScreen,
+    /// `starling.playSound(sound, x, y, z, volume, pitch)`: play a sound event
+    /// at `at` for the level's players (a `minecraft:` event must be
+    /// registered; another namespace's is sent by name).
+    PlaySound {
+        sound: String,
+        at: [f64; 3],
+        volume: f32,
+        pitch: f32,
+    },
+    /// `starling.spawnParticle(options, x, y, z, count)`: queue `count`
+    /// particles of the named type (`minecraft:heart`, or a mod's own
+    /// `mymod:spark`) at `at`.
+    SpawnParticle {
+        options: String,
+        at: [f64; 3],
+        count: i32,
+    },
 }
 
 /// A HUI document a mod registered: its name, the `.hui` file's text and the
@@ -88,6 +108,11 @@ fn install_globals(context: &mut Context) {
         register("closeScreen", NativeFunction::from_fn_ptr(starling_close_screen));
         register("registerHui", NativeFunction::from_fn_ptr(starling_register_hui));
         register("setHui", NativeFunction::from_fn_ptr(starling_set_hui));
+        register("playSound", NativeFunction::from_fn_ptr(starling_play_sound));
+        register(
+            "spawnParticle",
+            NativeFunction::from_fn_ptr(starling_spawn_particle),
+        );
     }
     // The bare globals stay too (the first mods used them).
     let _ = context.register_global_callable(
@@ -212,6 +237,62 @@ fn starling_set_hui(_this: &JsValue, args: &[JsValue], _context: &mut Context) -
             && let Some(hui) = runtime.huis.iter_mut().find(|hui| hui.name == name)
         {
             hui.data = data;
+        }
+    });
+    Ok(JsValue::undefined())
+}
+
+/// The numbers `args[start..start + 3]` as a position; 0.0 where a number is
+/// missing.
+fn position(args: &[JsValue], start: usize) -> [f64; 3] {
+    [0, 1, 2].map(|i| {
+        args.get(start + i)
+            .and_then(|v| v.as_number())
+            .unwrap_or(0.0)
+    })
+}
+
+/// `starling.playSound(sound, x, y, z, volume, pitch)`: queue a sound event to
+/// play at the position, `volume` and `pitch` defaulting to 1. Queued; the
+/// tick plays it inside a level round.
+fn starling_play_sound(_this: &JsValue, args: &[JsValue], _context: &mut Context) -> JsResult<JsValue> {
+    let sound = args
+        .first()
+        .and_then(|v| v.as_string())
+        .map(|s| s.to_std_string_escaped())
+        .ok_or_else(|| boa_engine::JsNativeError::typ().with_message("sound must be a string"))?;
+    let at = position(args, 1);
+    let volume = args.get(4).and_then(|v| v.as_number()).unwrap_or(1.0) as f32;
+    let pitch = args.get(5).and_then(|v| v.as_number()).unwrap_or(1.0) as f32;
+    RUNTIME.with(|rt| {
+        if let Some(runtime) = rt.borrow_mut().as_mut() {
+            runtime
+                .commands
+                .push(Command::PlaySound { sound, at, volume, pitch });
+        }
+    });
+    Ok(JsValue::undefined())
+}
+
+/// `starling.spawnParticle(options, x, y, z, count)`: queue `count` particles
+/// of `options` (a particle type's name, `minecraft:heart` or a mod's own
+/// `mymod:spark`) at the position, `count` defaulting to 1. Queued; the tick
+/// sends them inside a level round.
+fn starling_spawn_particle(_this: &JsValue, args: &[JsValue], _context: &mut Context) -> JsResult<JsValue> {
+    let options = args
+        .first()
+        .and_then(|v| v.as_string())
+        .map(|s| s.to_std_string_escaped())
+        .ok_or_else(|| {
+            boa_engine::JsNativeError::typ().with_message("particle options must be a string")
+        })?;
+    let at = position(args, 1);
+    let count = args.get(4).and_then(|v| v.as_number()).unwrap_or(1.0) as i32;
+    RUNTIME.with(|rt| {
+        if let Some(runtime) = rt.borrow_mut().as_mut() {
+            runtime
+                .commands
+                .push(Command::SpawnParticle { options, at, count });
         }
     });
     Ok(JsValue::undefined())
