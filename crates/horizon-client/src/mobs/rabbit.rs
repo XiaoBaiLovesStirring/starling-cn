@@ -529,6 +529,7 @@ mod tests {
             food: Arc::default(),
             tempt: Arc::default(),
             passenger_attachments: Vec::new(),
+            render: None,
         });
         Mob::new(1, kind, Vec3::ZERO, 0.0)
     }

@@ -28,6 +28,13 @@ impl Game<'_> {
                 horizon_mod_js::Command::CloseScreen => {
                     self.mod_screen_close("js");
                 }
+                // The model registry is global state the renderer reads, so
+                // the switch needs no level round.
+                horizon_mod_js::Command::SetEntityModel { kind, model } => {
+                    if !horizon_client::mobs::bedrock::set_model(&kind, &model) {
+                        log::warn!("JS mod: setEntityModel({kind:?}, {model:?}): no such type or model");
+                    }
+                }
                 // Sounds and particles play inside a level round (`GameLevel`,
                 // which `with_level` builds), not on the bare `Game`: stash
                 // them for the round below.

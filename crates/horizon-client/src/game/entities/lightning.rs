@@ -1249,6 +1249,7 @@ mod tests {
             let kind = Arc::new(MobType {
                 shadow: None,
                 id: "minecraft:pig".into(),
+                render: None,
                 species: Species::Pig,
                 width: 0.9,
                 height: 0.9,

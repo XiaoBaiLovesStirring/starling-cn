@@ -45,6 +45,9 @@ pub(super) fn mod_entity_row(
     if t.sounds != Default::default() {
         fields.insert("sounds".into(), to_raw_value(&t.sounds).map_err(fail)?);
     }
+    if let Some(render) = &t.render {
+        fields.insert("render".into(), to_raw_value(render).map_err(fail)?);
+    }
     serde_json::to_vec(&fields).map_err(fail)
 }
 

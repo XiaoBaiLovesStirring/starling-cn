@@ -1274,6 +1274,7 @@ mod tests {
         let kind = MobType {
             shadow: None,
             id: "minecraft:player".into(),
+            render: None,
             species: Species::Zombie,
             width: 0.6,
             height: 1.8,

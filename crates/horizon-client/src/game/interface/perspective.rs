@@ -191,6 +191,7 @@ fn load_player_type(models: &horizon_client::mobs::EntityModelDocument) -> Optio
         Arc::new(MobType {
             shadow: None,
             id: "minecraft:player".into(),
+            render: None,
             // Players render as a humanoid; the species only drives local AI.
             species: horizon_client::mobs::Species::Zombie,
             width: 0.6,

@@ -131,12 +131,16 @@ pub(super) fn load_world_rest(
             catalog,
             mod_api::__private::entity_attribute_modifications(),
         );
+        // The types' Bedrock geometry models (`render`) bake from the resolved
+        // sources here, where the types are still mutable.
+        if draws {
+            horizon_client::mobs::bedrock::load_models(resource_root.source(), &mut types.types);
+        }
         let mob_types: HashMap<_, _> = types
             .types
             .into_iter()
             .map(|(k, v)| (k, Arc::new(v)))
-            .collect();
-        let mut mob_data = horizon_client::mobs::MobData::load(resource_root, facts);
+            .collect();        let mut mob_data = horizon_client::mobs::MobData::load(resource_root, facts);
         // #847: the mods' spawn rules (`RegisterSpawnPlacementsEvent`) take
         // their types' placement, heightmap and predicate here, once, so a
         // spawn check reads one table with no pass over the mods.

@@ -209,3 +209,58 @@ starling.setHui("maid_hud", {
     quote: "",
     hint: "骨头右键收养 · /summon touhou_little_maid:maid 召唤",
 });
+
+// ============================================================
+// 模型切换（B 键：模型选择界面）
+// 内容包 maid.json 的 render 字段列出全部女仆模型，
+// 引擎按 assets/touhou_little_maid/ 下的 bedrock 几何 JSON
+// 与贴图烘焙；starling.setEntityModel(kind, model) 局内切换。
+// ============================================================
+var MODELS = [
+    "hakurei_reimu", "kirisame_marisa", "alice_margatroid", "izayoi_sakuya",
+    "hong_meiling", "patchouli_knowledge", "remilia_scarlet",
+    "flandre_scarlet", "cirno", "chen",
+];
+var MODEL_KIND = MAID_KIND;
+
+function modelLabel(id) {
+    var map = {
+        hakurei_reimu: "博丽灵梦", kirisame_marisa: "雾雨魔理沙",
+        alice_margatroid: "爱丽丝", izayoi_sakuya: "十六夜咲夜",
+        hong_meiling: "红美铃", patchouli_knowledge: "帕秋莉",
+        remilia_scarlet: "蕾米莉亚", flandre_scarlet: "芙兰朵露",
+        cirno: "琪露诺", chen: "橙",
+    };
+    return map[id] || id;
+}
+
+// 生成 models.hui 的模板值：每行一个按钮标签，标记当前模型 ▶
+var currentModel = "hakurei_reimu";
+function refreshModelsHui() {
+    var data = {};
+    for (var i = 0; i < MODELS.length; i++) {
+        data["m" + i] = (MODELS[i] === currentModel ? "▶ " : "") + modelLabel(MODELS[i]);
+    }
+    starling.setHui("models", data);
+}
+
+starling.registerHui("models", "ui/models.hui");
+refreshModelsHui();
+
+starling.on("input_key", function (e) {
+    if (e.key === "B" && e.action === "press") {
+        refreshModelsHui();
+        starling.openScreen();
+    }
+});
+
+starling.on("hui_click", function (e) {
+    if (e.hui !== "models") return;
+    if (e.id === "close") { starling.closeScreen(); return; }
+    if (e.id.indexOf("model_") !== 0) return;
+    var id = e.id.slice(6);
+    if (MODELS.indexOf(id) < 0) return;
+    starling.setEntityModel(MODEL_KIND, id);
+    currentModel = id;
+    refreshModelsHui();
+});

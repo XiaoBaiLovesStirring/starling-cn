@@ -2575,6 +2575,7 @@ mod tests {
         std::sync::Arc::new(MobType {
             shadow: None,
             id: "minecraft:zombie".into(),
+            render: None,
             species: Species::Zombie,
             width: 0.6,
             height: 1.95,

@@ -13,6 +13,7 @@ pub mod armadillo;
 pub mod armor;
 pub mod axolotl;
 pub mod bat;
+pub mod bedrock;
 pub mod bee;
 pub mod body_anim;
 pub mod brain;
@@ -253,6 +254,10 @@ pub struct MobType {
     pub anim: Anim,
     pub sounds: [&'static str; 3],
     pub sound_overrides: entity_sounds::Sounds,
+    /// The type's Bedrock geometry models (`render` on its row), when the
+    /// content mod gave them: which `assets/` models and textures it may
+    /// draw with (`mobs::bedrock` bakes them, the renderer picks).
+    pub render: Option<horizon_mod_package::content::RenderSpec>,
     /// Animal.isFood items (resolved from the item tag).
     pub food: Arc<[String]>,
     /// TemptGoal items when they differ from the food.
@@ -544,6 +549,11 @@ impl MobTypes {
                     anim: def.anim,
                     sounds: def.sounds,
                     sound_overrides: entity_sounds::Sounds::load(&id, t)?,
+                    render: t.get("render")
+                        .filter(|v| !v.is_null())
+                        .map(|v| serde_json::from_value(v.clone()))
+                        .transpose()
+                        .map_err(|e| format!("{id}: render: {e}"))?,
                     food: def.food_tag().map_or_else(|| Arc::from(Vec::new()), tag),
                     tempt: def
                         .tempt_tag()

@@ -958,7 +958,7 @@ pub const LIVING_TEMPLATES: [&str; 6] = [
 
 pub mod entity_sounds;
 mod entity_type;
-pub use entity_type::EntityType;
+pub use entity_type::{EntityType, ModelEntry, RenderSpec};
 
 /// A block entity type declared in code, with the blocks it supports.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1437,6 +1437,16 @@ impl Content {
         self.reader()?.read(name)
     }
 
+    /// Whether the mod carries the content file `name`, its own or a fetched
+    /// one.
+    pub fn has_file(&self, name: &str) -> bool {
+        self.files.iter().any(|file| file == name)
+            || self
+                .fetched
+                .as_ref()
+                .is_some_and(|(_, names)| names.contains(name))
+    }
+
     /// A reader of its content files. A packaged mod's archive is opened
     /// once for all of them (opening it reads its whole index).
     pub fn reader(&self) -> Result<FileReader<'_>, String> {
@@ -1689,6 +1699,23 @@ impl Content {
                 for pt in &file.passenger_attachments {
                     if !pt.iter().all(|f| f.is_finite()) {
                         return Err(format!("{name}: passenger attachments are finite numbers"));
+                    }
+                }
+                if let Some(render) = &file.render {
+                    render.validate(&name)?;
+                    let Some(mod_id) = kind.split_once(':').map(|(id, _)| id) else {
+                        return Err(format!("{name}: render names no mod namespace"));
+                    };
+                    for entry in &render.models {
+                        let model = format!("assets/{mod_id}/{}", entry.model);
+                        if !self.has_file(&model) {
+                            return Err(format!("{name}: render model {model} is no file"));
+                        }
+                        let texture =
+                            format!("assets/{mod_id}/textures/{}.png", entry.texture);
+                        if !self.has_file(&texture) {
+                            return Err(format!("{name}: render texture {texture} is no file"));
+                        }
                     }
                 }
                 self.entity_types.push(EntityType { id: kind, ..file });

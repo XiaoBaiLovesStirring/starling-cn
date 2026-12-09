@@ -558,6 +558,7 @@ mod tests {
         let kind = Arc::new(MobType {
             shadow: None,
             id: kind.into(),
+            render: None,
             species,
             width: 0.6,
             height: 1.95,

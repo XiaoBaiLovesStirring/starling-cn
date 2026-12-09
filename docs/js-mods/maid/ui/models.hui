@@ -1,0 +1,26 @@
+{
+    "elements": [
+        { "type": "rect", "x": 50, "y": 30, "w": 280, "h": 260, "color": "#E0101420" },
+        { "type": "text", "x": 66, "y": 40, "text": "女仆模型（B 键开关）", "color": "#FFFFFFFF", "shadow": true },
+
+        { "type": "text", "x": 66, "y": 66, "text": "灵梦系", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "model_hakurei_reimu", "x": 130, "y": 60, "w": 90, "h": 18, "label": "{{m0}}" },
+        { "type": "button", "id": "model_kirisame_marisa", "x": 224, "y": 60, "w": 90, "h": 18, "label": "{{m1}}" },
+
+        { "type": "text", "x": 66, "y": 90, "text": "魔界系", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "model_alice_margatroid", "x": 130, "y": 84, "w": 90, "h": 18, "label": "{{m2}}" },
+        { "type": "button", "id": "model_patchouli_knowledge", "x": 224, "y": 84, "w": 90, "h": 18, "label": "{{m6}}" },
+
+        { "type": "text", "x": 66, "y": 114, "text": "红魔馆", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "model_izayoi_sakuya", "x": 130, "y": 108, "w": 90, "h": 18, "label": "{{m3}}" },
+        { "type": "button", "id": "model_hong_meiling", "x": 224, "y": 108, "w": 90, "h": 18, "label": "{{m4}}" },
+        { "type": "button", "id": "model_remilia_scarlet", "x": 130, "y": 132, "w": 90, "h": 18, "label": "{{m5}}" },
+        { "type": "button", "id": "model_flandre_scarlet", "x": 224, "y": 132, "w": 90, "h": 18, "label": "{{m7}}" },
+
+        { "type": "text", "x": 66, "y": 156, "text": "妖精与妖兽", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "model_cirno", "x": 130, "y": 150, "w": 90, "h": 18, "label": "{{m8}}" },
+        { "type": "button", "id": "model_chen", "x": 224, "y": 150, "w": 90, "h": 18, "label": "{{m9}}" },
+
+        { "type": "button", "id": "close", "x": 140, "y": 200, "w": 100, "h": 22, "label": "关闭 (B)" }
+    ]
+}

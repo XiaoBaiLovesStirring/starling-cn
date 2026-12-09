@@ -400,6 +400,7 @@ mod tests {
             let kind = MobType {
                 shadow: None,
                 id: name.into(),
+                render: None,
                 species,
                 width: 0.6,
                 height: 1.95,

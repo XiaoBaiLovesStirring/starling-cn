@@ -1,7 +1,7 @@
 use super::LIVING_TEMPLATES;
 use super::entity_sounds::EntitySounds;
-use serde::Deserialize;
-use std::collections::BTreeMap;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// an entity type the mod adds: a copy of a vanilla template's. A thrown one
 /// is thrown from `item` and drawn as it; a living one is its template's mob
@@ -38,6 +38,95 @@ pub struct EntityType {
     /// Omitted slots inherit the template selection.
     #[serde(default)]
     pub sounds: EntitySounds,
+    /// a living type's Bedrock geometry models (`render`): which of the mod's
+    /// own `assets/` models and textures it draws with, and which the client
+    /// switches between at run time. A thrown type has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub render: Option<RenderSpec>,
+}
+
+/// A living type's Bedrock geometry models (`render` in an entity type's
+/// JSON): the model it draws with by default and every model the client may
+/// switch it to (`starling.setEntityModel`). Each entry names one Bedrock
+/// geometry JSON (`model`, under `assets/<mod>/`) and one texture
+/// (`texture`, under `assets/<mod>/textures/`, without the extension).
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RenderSpec {
+    /// The id of the entry drawn until `starling.setEntityModel` switches.
+    pub default: String,
+    /// The models, in the order the model-selection UI lists them.
+    #[serde(default)]
+    pub models: Vec<ModelEntry>,
+}
+
+/// One Bedrock geometry model with its texture.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ModelEntry {
+    /// The id `starling.setEntityModel` names, unique within the spec.
+    pub id: String,
+    /// The geometry JSON's path under `assets/<mod>/` (`models/entity/maid.json`).
+    pub model: String,
+    /// The texture's path under `assets/<mod>/textures/`, without
+    /// `.png` (`entity/maid/hakurei_reimu`).
+    pub texture: String,
+    /// A display name for the model-selection UI; the id when omitted.
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+impl RenderSpec {
+    pub(super) fn validate(&self, name: &str) -> Result<(), String> {
+        if self.models.is_empty() {
+            return Err(format!("{name}: render has no models"));
+        }
+        let mut ids = BTreeSet::new();
+        for entry in &self.models {
+            if !plain_relative_path(&entry.id) {
+                return Err(format!(
+                    "{name}: render model id {:?} is a plain name",
+                    entry.id
+                ));
+            }
+            if !plain_relative_path(&entry.model) || !entry.model.ends_with(".json") {
+                return Err(format!(
+                    "{name}: render model {:?} is a .json path under the mod's assets/",
+                    entry.model
+                ));
+            }
+            if !plain_relative_path(&entry.texture) {
+                return Err(format!(
+                    "{name}: render texture {:?} is a path under the mod's textures/",
+                    entry.texture
+                ));
+            }
+            if !ids.insert(entry.id.as_str()) {
+                return Err(format!(
+                    "{name}: render model id {:?} is declared twice",
+                    entry.id
+                ));
+            }
+        }
+        if self.models.iter().all(|m| m.id != self.default) {
+            return Err(format!(
+                "{name}: render default {:?} is not one of its models",
+                self.default
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Whether `path` is a plain `/`-separated relative path (`a/b/c`) with no
+/// namespace, leading separator, `..` or empty part.
+fn plain_relative_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains(':')
+        && !path.starts_with('/')
+        && !path.ends_with('/')
+        && !path.contains("//")
+        && !path.split('/').any(|part| part.is_empty() || part == "." || part == "..")
 }
 
 fn deserialize_passenger_attachments<'de, D: serde::Deserializer<'de>>(
@@ -106,6 +195,12 @@ impl EntityType {
         if self.sounds != EntitySounds::default() {
             return Err(format!(
                 "{name}: only a living type has sounds (its template is {})",
+                self.template
+            ));
+        }
+        if self.render.is_some() {
+            return Err(format!(
+                "{name}: only a living type has render (its template is {})",
                 self.template
             ));
         }

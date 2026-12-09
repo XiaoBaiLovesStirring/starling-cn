@@ -210,6 +210,11 @@ pub fn layers_shown(m: &Mob) -> bool {
 /// The model layer key and texture for the mob's body.
 pub fn body(m: &Mob) -> (Cow<'static, str>, Cow<'_, str>) {
     use Species as S;
+    // A content type's Bedrock geometry model (`render`): its current baked
+    // model and texture, whatever species behaviours the template's anim runs.
+    if let Some(body) = super::bedrock::body_override(m) {
+        return body;
+    }
     let baby = m.is_baby();
     let b = |s: &str| -> Cow<'static, str> {
         if baby {
@@ -3220,6 +3225,7 @@ mod tests {
             food: Arc::default(),
             tempt: Arc::default(),
             passenger_attachments: Vec::new(),
+            render: None,
         });
         let gliding = |previous: Vec3, current: Vec3| {
             let mut m = Mob::new(1, kind.clone(), Vec3::ZERO, 0.0);

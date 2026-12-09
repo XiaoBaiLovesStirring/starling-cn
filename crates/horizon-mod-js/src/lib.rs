@@ -60,6 +60,12 @@ pub enum Command {
         at: [f64; 3],
         count: i32,
     },
+    /// `starling.setEntityModel(kind, model)`: the entity type `kind` draws
+    /// the Bedrock geometry model `model` (a `render` entry's id) from now on.
+    SetEntityModel {
+        kind: String,
+        model: String,
+    },
 }
 
 /// A HUI document a mod registered: its name, the `.hui` file's text and the
@@ -112,6 +118,10 @@ fn install_globals(context: &mut Context) {
         register(
             "spawnParticle",
             NativeFunction::from_fn_ptr(starling_spawn_particle),
+        );
+        register(
+            "setEntityModel",
+            NativeFunction::from_fn_ptr(starling_set_entity_model),
         );
     }
     // The bare globals stay too (the first mods used them).
@@ -293,6 +303,34 @@ fn starling_spawn_particle(_this: &JsValue, args: &[JsValue], _context: &mut Con
             runtime
                 .commands
                 .push(Command::SpawnParticle { options, at, count });
+        }
+    });
+    Ok(JsValue::undefined())
+}
+
+/// `starling.setEntityModel(kind, model)`: queue a switch of the entity type
+/// `kind`'s Bedrock geometry model to `model` (a `render` entry's id of the
+/// type's `render` spec). Queued; the tick applies it.
+fn starling_set_entity_model(
+    _this: &JsValue,
+    args: &[JsValue],
+    _context: &mut Context,
+) -> JsResult<JsValue> {
+    let kind = args
+        .first()
+        .and_then(|v| v.as_string())
+        .map(|s| s.to_std_string_escaped())
+        .ok_or_else(|| boa_engine::JsNativeError::typ().with_message("kind must be a string"))?;
+    let model = args
+        .get(1)
+        .and_then(|v| v.as_string())
+        .map(|s| s.to_std_string_escaped())
+        .ok_or_else(|| boa_engine::JsNativeError::typ().with_message("model must be a string"))?;
+    RUNTIME.with(|rt| {
+        if let Some(runtime) = rt.borrow_mut().as_mut() {
+            runtime
+                .commands
+                .push(Command::SetEntityModel { kind, model });
         }
     });
     Ok(JsValue::undefined())
