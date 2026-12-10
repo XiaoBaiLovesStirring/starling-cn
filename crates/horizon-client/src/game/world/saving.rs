@@ -503,6 +503,9 @@ impl Game<'_> {
         if mod_api::__private::listened(mod_api::HookId::LevelSave) {
             self.native_level_save(self.dim.id());
         }
+        // JS mods: write the KV store out with the save, into
+        // `<world>/horizon-mods/<mod id>.json`.
+        self.js_storage_export();
         Ok(())
     }
 }

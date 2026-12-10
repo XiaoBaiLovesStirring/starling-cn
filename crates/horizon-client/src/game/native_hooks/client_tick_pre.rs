@@ -35,6 +35,30 @@ impl Game<'_> {
                         log::warn!("JS mod: setEntityModel({kind:?}, {model:?}): no such type or model");
                     }
                 }
+                // A teleport needs no level round either: the mob lives on
+                // `Game`, and `snap_to` is how mob code moves one (`Entity
+                // .teleportTo`), so its position write syncs on the next tick.
+                horizon_mod_js::Command::EntityTeleport { entity, at } => {
+                    match self.mob_index.get_mut(&mut self.mobs, entity) {
+                        Some(m) => {
+                            horizon_client::mobs::living::teleports::snap_to_with(
+                                m,
+                                horizon_core::geometry::Vec3::new(at[0], at[1], at[2]),
+                                None,
+                            );
+                            m.nav_stop();
+                        }
+                        None => log::warn!("JS mod: entityTeleport({entity}): no such mob"),
+                    }
+                }
+                // A target switch is `Mob.setTarget` directly on the mob.
+                horizon_mod_js::Command::EntityAttack { entity, target } => {
+                    match self.mob_index.get_mut(&mut self.mobs, entity) {
+                        Some(m) => m.set_target(Some(Who::Mob(target))),
+                        None => log::warn!("JS mod: entityAttack({entity}): no such mob"),
+                    }
+                }
+                horizon_mod_js::Command::FlushStorage => self.js_storage_export(),
                 // Sounds and particles play inside a level round (`GameLevel`,
                 // which `with_level` builds), not on the bare `Game`: stash
                 // them for the round below.

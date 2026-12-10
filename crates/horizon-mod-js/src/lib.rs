@@ -26,12 +26,25 @@
 //! hooks.
 
 use boa_engine::{js_string, Context, JsResult, JsValue, NativeFunction, Source};
-use std::{cell::RefCell, path::Path, path::PathBuf};
+use std::{
+    cell::RefCell,
+    collections::BTreeMap,
+    path::Path,
+    path::PathBuf,
+};
 
 thread_local! {
     /// The game thread's runtime. JS mods run on the thread that loads them
     /// (the game's), so a thread-local keeps the non-`Send` GC heap honest.
     static RUNTIME: RefCell<Option<Runtime>> = const { RefCell::new(None) };
+    /// Every JS mod's `starling.storageSet` values, by mod id then key. Kept
+    /// on the game thread next to the runtime; the client writes it out with
+    /// the world's save and reads it back when a level opens.
+    static STORAGE: RefCell<BTreeMap<String, BTreeMap<String, serde_json::Value>>> =
+        RefCell::new(BTreeMap::new());
+    /// The mod id a handler or load is running under: `storageGet`/`storageSet`
+    /// resolve against it, so one shared runtime keeps each mod's values apart.
+    static SCOPE: RefCell<String> = RefCell::new(String::new());
 }
 
 /// An action a JS mod asked for through the `starling.*` globals, queued until
@@ -66,6 +79,21 @@ pub enum Command {
         kind: String,
         model: String,
     },
+    /// `starling.entityTeleport(entity, x, y, z)`: the mob with the network
+    /// id `entity` snaps to `at` (`Entity.teleportTo`), in a level round.
+    EntityTeleport {
+        entity: u32,
+        at: [f64; 3],
+    },
+    /// `starling.entityAttack(entity, target)`: the mob `entity` targets the
+    /// mob `target` (`Mob.setTarget`).
+    EntityAttack {
+        entity: u32,
+        target: u32,
+    },
+    /// `starling.flushStorage()`: write the KV values out to the world's
+    /// `horizon-mods/` folder now, without waiting for the save.
+    FlushStorage,
 }
 
 /// A HUI document a mod registered: its name, the `.hui` file's text and the
@@ -81,11 +109,15 @@ pub struct Hui {
 
 struct Runtime {
     context: Context,
-    /// `(event, handler)` pairs from `starling.on`, in subscription order.
-    handlers: Vec<(String, boa_engine::object::JsObject)>,
+    /// `(event, handler, mod id)` pairs from `starling.on`, in subscription
+    /// order: a handler's storage reads and writes resolve against its mod.
+    handlers: Vec<(String, boa_engine::object::JsObject, String)>,
     /// The mod folder the entry script loaded from: `registerHui`'s files
     /// resolve against it.
     dir: Option<PathBuf>,
+    /// The id of the mod whose script is loading now: top-level
+    /// `storageGet`/`storageSet` calls resolve against it.
+    mod_id: String,
     /// Queued `starling.*` actions, drained once a tick.
     commands: Vec<Command>,
     /// Registered HUI documents, load order (later ones draw on top).
@@ -122,6 +154,20 @@ fn install_globals(context: &mut Context) {
         register(
             "setEntityModel",
             NativeFunction::from_fn_ptr(starling_set_entity_model),
+        );
+        register("storageGet", NativeFunction::from_fn_ptr(starling_storage_get));
+        register("storageSet", NativeFunction::from_fn_ptr(starling_storage_set));
+        register(
+            "entityTeleport",
+            NativeFunction::from_fn_ptr(starling_entity_teleport),
+        );
+        register(
+            "entityAttack",
+            NativeFunction::from_fn_ptr(starling_entity_attack),
+        );
+        register(
+            "flushStorage",
+            NativeFunction::from_fn_ptr(starling_flush_storage),
         );
     }
     // The bare globals stay too (the first mods used them).
@@ -165,7 +211,9 @@ fn starling_on(_this: &JsValue, args: &[JsValue], _context: &mut Context) -> JsR
         })?;
     RUNTIME.with(|rt| {
         if let Some(runtime) = rt.borrow_mut().as_mut() {
-            runtime.handlers.push((event, handler));
+            // The handler keeps the mod id it subscribed under: its storage
+            // calls resolve against that scope at dispatch time.
+            runtime.handlers.push((event, handler, runtime.mod_id.clone()));
         }
     });
     Ok(JsValue::undefined())
@@ -336,10 +384,166 @@ fn starling_set_entity_model(
     Ok(JsValue::undefined())
 }
 
+/// The storage scope the calls running now belong to: the handler being
+/// dispatched, or the mod whose script is loading at the top level.
+fn storage_scope() -> String {
+    SCOPE.with(|scope| {
+        let scope = scope.borrow();
+        if !scope.is_empty() {
+            return scope.clone();
+        }
+        RUNTIME.with(|rt| {
+            rt.borrow()
+                .as_ref()
+                .map(|runtime| runtime.mod_id.clone())
+                .unwrap_or_default()
+        })
+    })
+}
+
+/// A `serde_json::Value` as a JS value: strings, numbers and booleans natively,
+/// anything else `null` (the same `storageGet` answers a missing key with).
+fn value_to_js(value: Option<&serde_json::Value>) -> JsValue {
+    match value {
+        Some(serde_json::Value::String(text)) => JsValue::from(js_string!(text.clone())),
+        Some(serde_json::Value::Number(number)) => match number.as_f64() {
+            Some(number) => JsValue::from(number),
+            None => JsValue::null(),
+        },
+        Some(serde_json::Value::Bool(flag)) => JsValue::from(*flag),
+        _ => JsValue::null(),
+    }
+}
+
+/// A JS value as a `serde_json::Value`: string, number or boolean; anything
+/// else (object, undefined, null) stores as `null`.
+fn js_to_value(value: JsValue, context: &mut Context) -> serde_json::Value {
+    if let Some(text) = value.as_string().map(|s| s.to_std_string_escaped()) {
+        serde_json::Value::String(text)
+    } else if let Some(number) = value.as_number() {
+        serde_json::Number::from_f64(number)
+            .map(serde_json::Value::Number)
+            .unwrap_or(serde_json::Value::Null)
+    } else if let Some(flag) = value.as_boolean() {
+        serde_json::Value::Bool(flag)
+    } else {
+        let _ = context;
+        serde_json::Value::Null
+    }
+}
+
+/// `starling.storageGet(key)`: this mod's value for `key` — string, number or
+/// boolean; `null` when nothing is stored under it. Values live as long as the
+/// world: the client writes them out with the save and reads them back when
+/// the level opens.
+fn starling_storage_get(
+    _this: &JsValue,
+    args: &[JsValue],
+    _context: &mut Context,
+) -> JsResult<JsValue> {
+    let key = args
+        .first()
+        .and_then(|v| v.as_string())
+        .map(|s| s.to_std_string_escaped())
+        .ok_or_else(|| boa_engine::JsNativeError::typ().with_message("key must be a string"))?;
+    let scope = storage_scope();
+    let value = STORAGE.with(|storage| {
+        storage
+            .borrow()
+            .get(&scope)
+            .and_then(|values| values.get(&key))
+            .cloned()
+    });
+    Ok(value_to_js(value.as_ref()))
+}
+
+/// `starling.storageSet(key, value)`: store `value` (string, number or
+/// boolean) under `key` for this mod.
+fn starling_storage_set(
+    _this: &JsValue,
+    args: &[JsValue],
+    context: &mut Context,
+) -> JsResult<JsValue> {
+    let key = args
+        .first()
+        .and_then(|v| v.as_string())
+        .map(|s| s.to_std_string_escaped())
+        .ok_or_else(|| boa_engine::JsNativeError::typ().with_message("key must be a string"))?;
+    let value = args
+        .get(1)
+        .map(|value| js_to_value(value.clone(), context))
+        .unwrap_or(serde_json::Value::Null);
+    let scope = storage_scope();
+    STORAGE.with(|storage| {
+        storage
+            .borrow_mut()
+            .entry(scope)
+            .or_default()
+            .insert(key, value);
+    });
+    Ok(JsValue::undefined())
+}
+
+/// `starling.entityTeleport(entity, x, y, z)`: queue a snap of the mob with
+/// the network id `entity` to the position. Queued; the tick teleports it and
+/// logs when no mob of that id stands in the level.
+fn starling_entity_teleport(
+    _this: &JsValue,
+    args: &[JsValue],
+    _context: &mut Context,
+) -> JsResult<JsValue> {
+    let entity = args.first().and_then(|v| v.as_number()).unwrap_or(0.0) as u32;
+    let at = position(args, 1);
+    RUNTIME.with(|rt| {
+        if let Some(runtime) = rt.borrow_mut().as_mut() {
+            runtime
+                .commands
+                .push(Command::EntityTeleport { entity, at });
+        }
+    });
+    Ok(JsValue::from(true))
+}
+
+/// `starling.entityAttack(entity, target)`: queue a target switch — the mob
+/// `entity` targets the mob `target` (`Mob.setTarget`).
+fn starling_entity_attack(
+    _this: &JsValue,
+    args: &[JsValue],
+    _context: &mut Context,
+) -> JsResult<JsValue> {
+    let entity = args.first().and_then(|v| v.as_number()).unwrap_or(0.0) as u32;
+    let target = args.get(1).and_then(|v| v.as_number()).unwrap_or(0.0) as u32;
+    RUNTIME.with(|rt| {
+        if let Some(runtime) = rt.borrow_mut().as_mut() {
+            runtime
+                .commands
+                .push(Command::EntityAttack { entity, target });
+        }
+    });
+    Ok(JsValue::undefined())
+}
+
+/// `starling.flushStorage()`: queue a write of every mod's KV values to the
+/// world's `horizon-mods/` folder, without waiting for the save.
+fn starling_flush_storage(
+    _this: &JsValue,
+    _args: &[JsValue],
+    _context: &mut Context,
+) -> JsResult<JsValue> {
+    RUNTIME.with(|rt| {
+        if let Some(runtime) = rt.borrow_mut().as_mut() {
+            runtime.commands.push(Command::FlushStorage);
+        }
+    });
+    Ok(JsValue::undefined())
+}
+
 /// Load one JS mod: evaluate its entry script once, on the calling thread.
 /// The script may call `starling.on(event, handler)` to subscribe and the
-/// `starling.*` action globals to queue commands and register HUI.
-pub fn load(dir: &Path, main: &str) -> Result<(), String> {
+/// `starling.*` action globals to queue commands and register HUI. `mod_id`
+/// scopes its `storageGet`/`storageSet` calls and the values the client
+/// persists.
+pub fn load(dir: &Path, main: &str, mod_id: &str) -> Result<(), String> {
     let path = dir.join(main);
     let source = std::fs::read_to_string(&path)
         .map_err(|error| format!("{}: {error}", path.display()))?;
@@ -352,6 +556,7 @@ pub fn load(dir: &Path, main: &str) -> Result<(), String> {
                 context,
                 handlers: Vec::new(),
                 dir: None,
+                mod_id: mod_id.to_owned(),
                 commands: Vec::new(),
                 huis: Vec::new(),
             });
@@ -359,6 +564,7 @@ pub fn load(dir: &Path, main: &str) -> Result<(), String> {
         let mut runtime = rt.borrow_mut();
         let runtime = runtime.as_mut().unwrap();
         runtime.dir = Some(dir.to_path_buf());
+        runtime.mod_id = mod_id.to_owned();
         let result = runtime
             .context
             .eval(Source::from_bytes(source.as_bytes()));
@@ -382,8 +588,8 @@ pub fn dispatch(event: &str, payload: &str) -> Option<String> {
         let handlers: Vec<_> = runtime
             .handlers
             .iter()
-            .filter(|(name, _)| name == event)
-            .map(|(_, handler)| handler.clone())
+            .filter(|(name, _, _)| name == event)
+            .map(|(_, handler, scope)| (handler.clone(), scope.clone()))
             .collect();
         if handlers.is_empty() {
             return None;
@@ -397,7 +603,9 @@ pub fn dispatch(event: &str, payload: &str) -> Option<String> {
             .ok()
             .and_then(|json| json.as_object().cloned());
         let mut last = None;
-        for handler in handlers {
+        for (handler, scope) in handlers {
+            // The handler's storage calls resolve against its own mod.
+            SCOPE.with(|cell| *cell.borrow_mut() = scope);
             let args: Vec<JsValue> = match parse.as_ref().and_then(|json| {
                 json.get(js_string!("parse"), &mut runtime.context)
                     .ok()
@@ -421,8 +629,35 @@ pub fn dispatch(event: &str, payload: &str) -> Option<String> {
                 }
             }
         }
+        SCOPE.with(|cell| cell.borrow_mut().clear());
         last
     })
+}
+
+/// Every mod's stored values, by mod id, for the client to write out with the
+/// world's save (as `<world>/horizon-mods/<mod id>.json`).
+pub fn storage_export() -> Vec<(String, BTreeMap<String, serde_json::Value>)> {
+    STORAGE.with(|storage| {
+        storage
+            .borrow()
+            .iter()
+            .map(|(mod_id, values)| (mod_id.clone(), values.clone()))
+            .collect()
+    })
+}
+
+/// Take a mod's stored values back (from `<world>/horizon-mods/<mod id>.json`):
+/// replaces whatever the mod held under `mod_id` with `values`. Call when a
+/// level opens, before its scripts' handlers run.
+pub fn storage_import(
+    mod_id: &str,
+    values: BTreeMap<String, serde_json::Value>,
+) {
+    STORAGE.with(|storage| {
+        storage
+            .borrow_mut()
+            .insert(mod_id.to_owned(), values);
+    });
 }
 
 /// Take the queued `starling.*` actions. Call once a tick on the game thread,
@@ -451,4 +686,64 @@ pub fn huis() -> Vec<Hui> {
 /// sweeps the arena this frame allocated. Call once per game tick.
 pub fn finish_frame() {
     boa_gc::force_collect();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn storage_import_replaces_and_export_returns_by_mod() {
+        STORAGE.with(|storage| storage.borrow_mut().clear());
+        let mut values = BTreeMap::new();
+        values.insert("task".to_owned(), serde_json::Value::Bool(true));
+        values.insert("name".to_owned(), serde_json::Value::from("小铃"));
+        storage_import("maid", values.clone());
+        // A second import of the same mod replaces, not merges.
+        let mut replacement = BTreeMap::new();
+        replacement.insert("task".to_owned(), serde_json::Value::from("follow"));
+        storage_import("maid", replacement);
+        let exported = storage_export();
+        assert_eq!(exported.len(), 1);
+        assert_eq!(exported[0].0, "maid");
+        assert_eq!(exported[0].1.len(), 1);
+        assert_eq!(exported[0].1["task"], serde_json::Value::from("follow"));
+        STORAGE.with(|storage| storage.borrow_mut().clear());
+    }
+
+    #[test]
+    fn storage_get_set_isolate_mods_and_answer_null_when_missing() {
+        STORAGE.with(|storage| storage.borrow_mut().clear());
+        SCOPE.with(|scope| *scope.borrow_mut() = String::new());
+        let mut context = Context::default();
+        RUNTIME.with(|rt| {
+            *rt.borrow_mut() = Some(Runtime {
+                context: Context::default(),
+                handlers: Vec::new(),
+                dir: None,
+                mod_id: "maid".to_owned(),
+                commands: Vec::new(),
+                huis: Vec::new(),
+            });
+        });
+        let key = JsValue::from(js_string!("favor"));
+        let value = JsValue::from(js_string!("little"));
+        starling_storage_set(&JsValue::undefined(), &[key.clone(), value], &mut context)
+            .expect("set");
+        // Another mod's scope sees nothing under the same key.
+        SCOPE.with(|scope| *scope.borrow_mut() = "other".to_owned());
+        let missing =
+            starling_storage_get(&JsValue::undefined(), &[key.clone()], &mut context).expect("get");
+        assert!(missing.is_null());
+        SCOPE.with(|scope| *scope.borrow_mut() = "maid".to_owned());
+        let found =
+            starling_storage_get(&JsValue::undefined(), &[key], &mut context).expect("get");
+        assert_eq!(
+            found.as_string().map(|s| s.to_std_string_escaped()),
+            Some("little".to_owned())
+        );
+        STORAGE.with(|storage| storage.borrow_mut().clear());
+        SCOPE.with(|scope| *scope.borrow_mut() = String::new());
+        RUNTIME.with(|rt| *rt.borrow_mut() = None);
+    }
 }

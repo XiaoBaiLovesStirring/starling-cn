@@ -191,7 +191,7 @@ pub fn load_code(
             if wasm_refused(&source.package.manifest.id) {
                 continue;
             }
-            match horizon_mod_js::load(&source.path, &js.main) {
+            match horizon_mod_js::load(&source.path, &js.main, &source.package.manifest.id) {
                 Ok(()) => {
                     log::info!(
                         "Horizon: {}: JS mod loaded ({})",

@@ -1,0 +1,19 @@
+{
+    "elements": [
+        { "type": "rect", "x": 60, "y": 30, "w": 260, "h": 220, "color": "#E0101420" },
+        { "type": "text", "x": 76, "y": 40, "text": "女仆任务面板（K 键开关）", "color": "#FFFFFFFF", "shadow": true },
+        { "type": "text", "x": 76, "y": 58, "text": "当前任务：{{task_label}}", "color": "#FFB0E8C0", "shadow": true },
+
+        { "type": "text", "x": 76, "y": 84, "text": "跟随", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "task_follow", "x": 140, "y": 78, "w": 100, "h": 18, "label": "跟随主人" },
+        { "type": "text", "x": 76, "y": 108, "text": "看家", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "task_sit", "x": 140, "y": 102, "w": 100, "h": 18, "label": "坐下看家" },
+        { "type": "text", "x": 76, "y": 132, "text": "休息", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "task_rest", "x": 140, "y": 126, "w": 100, "h": 18, "label": "回到主人身边" },
+        { "type": "text", "x": 76, "y": 156, "text": "换装", "color": "#FFD0D8E8" },
+        { "type": "button", "id": "task_dress", "x": 140, "y": 150, "w": 100, "h": 18, "label": "打开模型选择" },
+
+        { "type": "text", "x": 76, "y": 182, "text": "{{task_hint}}", "color": "#FF98A0B0", "shadow": true },
+        { "type": "button", "id": "close", "x": 140, "y": 198, "w": 100, "h": 22, "label": "关闭 (K)" }
+    ]
+}

@@ -1560,6 +1560,9 @@ impl Game<'_> {
         self.bind_dimension_attachments(dim);
         self.levels.heard_open.push(dim);
         self.native_level_load(dim.id());
+        // JS mods: read the KV store back from `<world>/horizon-mods/`, so
+        // `storageGet` answers with what the save kept.
+        self.js_storage_import();
         self.validate_mod_chunk_tickets(dim);
     }
 

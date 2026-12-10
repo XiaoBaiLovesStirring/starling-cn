@@ -23,9 +23,16 @@ var alertUntil = 0;
 var quote = "";
 var quoteUntil = 0;
 var maidState = "等待女仆";
-var hint = "骨头右键收养 · K 摸头";
+var hint = "骨头右键收养 · K 任务面板";
 var petCooldown = 0;        // 摸头冷却（tick）
 var ambientTick = 0;        // 心跳节流
+
+// ---------- 任务系统（K 面板选择，KV 存储跨重启恢复） ----------
+var TASKS = ["follow", "sit", "rest"];
+var TASK_LABELS = { follow: "跟随主人", sit: "坐下看家", rest: "休息" };
+// storageGet：无值返回 null，回落到默认任务。
+var currentTask = starling.storageGet("task") || "follow";
+if (TASKS.indexOf(currentTask) < 0) currentTask = "follow";
 
 var names = ["酒狐", "小铃", "妖梦", "魔理沙", "灵梦", "芙兰", "咲夜", "美铃"];
 
@@ -102,7 +109,7 @@ starling.on("animal_tame", function (e) {
         favor += 10;
     }
     maidState = "已收养 ×" + tamedCount;
-    hint = "K 摸头 · 手持食物右键喂食";
+    hint = "K 任务面板 · 手持食物右键喂食";
     say("从今天起，我就是主人的女仆" + roster[id].name + "了！", 140);
 });
 
@@ -153,22 +160,15 @@ starling.on("living_death", function (e) {
     }
 });
 
-// ---------- K 键：摸头最近的女仆（状态卡操作） ----------
+// ---------- K 键：打开任务面板 ----------
 starling.on("input_key", function (e) {
     if (e.key !== "K" || e.action !== "press") return;
-    if (tick < petCooldown) { hint = "摸得太快了，让女仆缓一缓……"; return; }
-    petCooldown = tick + 30;
-    // 最近女仆 = 名册里最新收养的那只（无实体距离 API，用名册末位）
-    var last = null;
-    for (var id in roster) last = id;
-    if (!last) { hint = "还没有女仆：用骨头右键女仆收养"; return; }
-    addFavor(last, 2);
-    say(pick(quotesHappy), 100);
-    hint = "摸头成功：好感 +2";
+    refreshTasksHui();
+    starling.openScreen();
 });
 
 // ---------- 心跳：女仆日常（每秒节流） ----------
-starling.on("client_tick_post", function () {
+starling.on("client_tick_post", function (e) {
     tick += 1;
     if (tick % 20 !== 0) return;
     // 语录过期
@@ -187,6 +187,22 @@ starling.on("client_tick_post", function () {
         maidState = "等待女仆";
         hint = "骨头右键收养 · /summon touhou_little_maid:maid 召唤";
     }
+    // 任务效果：休息 = 每 5 秒把名册里所有女仆传送到主人身边
+    // （client_tick_post 的 payload 带玩家坐标 e.x/e.y/e.z）。
+    if (currentTask === "rest" && hasMaid && e && typeof e.x === "number") {
+        if (tick % 100 === 0) {
+            var n = tamedCount;
+            var i = 0;
+            for (var id in roster) {
+                // 环绕主人一圈，半径 3 格，错开避免叠在同一格。
+                var angle = (i / Math.max(n, 1)) * Math.PI * 2;
+                starling.entityTeleport(id, e.x + Math.cos(angle) * 3, e.y + 1, e.z + Math.sin(angle) * 3);
+                i += 1;
+            }
+        }
+    }
+    if (currentTask === "sit" && hasMaid) maidState = "看家中 ×" + tamedCount;
+    if (currentTask === "rest" && hasMaid) maidState = "休息中 ×" + tamedCount;
     // 状态卡每秒刷新
     var r = null;
     for (var k in roster) r = roster[k];
@@ -196,7 +212,7 @@ starling.on("client_tick_post", function () {
         tamed: String(tamedCount),
         alert: alert || "平安无事",
         quote: quote || "",
-        hint: hint,
+        hint: hint + " · 任务：" + (TASK_LABELS[currentTask] || currentTask),
     });
 });
 
@@ -263,4 +279,42 @@ starling.on("hui_click", function (e) {
     starling.setEntityModel(MODEL_KIND, id);
     currentModel = id;
     refreshModelsHui();
+});
+
+// ============================================================
+// 任务面板（K 键开关）：跟随 / 看家 / 休息 / 换装
+// 选择写 storageSet("task", …)，重启用 storageGet 恢复。
+// ============================================================
+function refreshTasksHui() {
+    starling.setHui("tasks", {
+        task_label: TASK_LABELS[currentTask] || currentTask,
+        task_hint: currentTask === "rest"
+            ? "每 5 秒把女仆传送到主人身边"
+            : currentTask === "sit"
+                ? "看家（右键女仆可起立）"
+                : "女仆跟随主人走动",
+    });
+}
+
+starling.registerHui("tasks", "ui/tasks.hui");
+refreshTasksHui();
+
+starling.on("hui_click", function (e) {
+    if (e.hui !== "tasks") return;
+    if (e.id === "close") { starling.closeScreen(); return; }
+    if (e.id === "task_dress") {
+        // 换装 = 打开模型选择界面（复用 B 键的 models 面板）。
+        refreshModelsHui();
+        starling.closeScreen();
+        starling.openScreen();
+        return;
+    }
+    if (e.id.indexOf("task_") !== 0) return;
+    var task = e.id.slice(5);
+    if (TASKS.indexOf(task) < 0) return;
+    currentTask = task;
+    starling.storageSet("task", task);
+    refreshTasksHui();
+    say(TASK_LABELS[task] + "，好的主人！", 120);
+    starling.closeScreen();
 });
