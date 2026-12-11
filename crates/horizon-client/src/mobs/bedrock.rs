@@ -182,14 +182,36 @@ struct Bone {
     cubes: Vec<Cube>,
 }
 
+/// One box of a bone: its UV is either the box-UV `[u, v]` corner, or the
+/// per-face form (`"north": {"uv": [u, v], "uv_size": [w, h]}`, Blockbench's
+/// per-face UV), where each face takes its own texture rect.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum CubeUv {
+    Box([i32; 2]),
+    Faces(std::collections::HashMap<String, FaceUv>),
+}
+
+/// One face's texture rect in the per-face UV form.
+#[derive(serde::Deserialize)]
+struct FaceUv {
+    uv: [f32; 2],
+    #[serde(default = "default_uv_size")]
+    uv_size: [f32; 2],
+}
+
+fn default_uv_size() -> [f32; 2] {
+    [1.0, 1.0]
+}
+
 /// One box of a bone.
 #[derive(serde::Deserialize)]
 struct Cube {
     origin: [f32; 3],
     /// Zero on an axis draws a flat sheet (the maid models' blink lids).
     size: [f32; 3],
-    /// The `[u, v]` corner of the faces on the texture (box UV).
-    uv: [i32; 2],
+    /// Box UV's `[u, v]` corner, or the per-face UV rects.
+    uv: CubeUv,
     #[serde(default)]
     mirror: bool,
     /// Growth past the box, in texels, with the texture unchanged.
@@ -205,6 +227,20 @@ struct Description {
     texturewidth: Option<u32>,
     #[serde(default)]
     textureheight: Option<u32>,
+    /// Blockbench's underscored spellings (`texture_width`); either form wins.
+    #[serde(default)]
+    texture_width: Option<u32>,
+    #[serde(default)]
+    texture_height: Option<u32>,
+}
+
+impl Description {
+    fn width(&self) -> Option<u32> {
+        self.texturewidth.or(self.texture_width)
+    }
+    fn height(&self) -> Option<u32> {
+        self.textureheight.or(self.texture_height)
+    }
 }
 
 /// Parses one geometry's JSON — the `geometry.<name>` object form, or the
@@ -213,8 +249,8 @@ pub fn parse_geometry(json: &str) -> Result<LayerDefinition, String> {
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(|e| format!("invalid JSON: {e}"))?;
     let (description, bones) = geometry_of(&value)?;
-    let texture_width = description.texturewidth.unwrap_or(64).clamp(1, 16384);
-    let texture_height = description.textureheight.unwrap_or(64).clamp(1, 16384);
+    let texture_width = description.width().unwrap_or(64).clamp(1, 16384);
+    let texture_height = description.height().unwrap_or(64).clamp(1, 16384);
     let mut mesh = MeshDefinition::new();
     // Bones may list a child before its parent: add the ones whose parent is
     // placed until the rest stop moving. A bone that never places has a
@@ -266,7 +302,7 @@ fn pose(bone: &Bone) -> PartPose {
     )
 }
 
-/// A bone's boxes, each at its own `[u, v]` place on the texture.
+/// A bone's boxes, each at its own place on the texture (box UV or per-face).
 fn bone_cubes(bone: &Bone) -> CubeListBuilder {
     let mut cubes = CubeListBuilder::create();
     for cube in &bone.cubes {
@@ -274,9 +310,33 @@ fn bone_cubes(bone: &Bone) -> CubeListBuilder {
             .inflate
             .map(CubeDeformation::new)
             .unwrap_or(CubeDeformation::NONE);
-        cubes = cubes
-            .set_mirror(cube.mirror)
-            .add_box_at(cube.origin, cube.size, grow, cube.uv);
+        cubes = cubes.set_mirror(cube.mirror);
+        cubes = match &cube.uv {
+            CubeUv::Box(uv) => cubes.add_box_at(cube.origin, cube.size, grow, *uv),
+            CubeUv::Faces(faces) => {
+                // Direction::ALL's order: down, up, north, south, west, east.
+                // A face the JSON omits gets the all-zero rect, which hides it.
+                let mut rects = [[0.0f32; 4]; 6];
+                for (name, face) in faces {
+                    let at = match name.as_str() {
+                        "down" => 0,
+                        "up" => 1,
+                        "north" => 2,
+                        "south" => 3,
+                        "west" => 4,
+                        "east" => 5,
+                        _ => continue,
+                    };
+                    rects[at] = [
+                        face.uv[0],
+                        face.uv[1],
+                        face.uv[0] + face.uv_size[0],
+                        face.uv[1] + face.uv_size[1],
+                    ];
+                }
+                cubes.add_box_face_uv(cube.origin, cube.size, grow, rects)
+            }
+        };
     }
     cubes
 }
@@ -374,7 +434,7 @@ mod tests {
         // faces carry the mirror's winding (its vertices reversed in bake).
         assert_eq!(head.polygons.len(), 6 + 6);
         // The child before its parent placed after it.
-        assert!(part.get_child("blink").is_some());
+        assert!(head.get_child("blink").is_some());
     }
 
     #[test]
@@ -395,5 +455,30 @@ mod tests {
         let layer = parse_geometry(json).unwrap();
         assert_eq!((layer.texture_width, layer.texture_height), (64, 32));
         assert!(layer.bake_root().get_child("body").is_some());
+    }
+
+    /// A per-face-UV cube (Blockbench's `"north": {"uv": …, "uv_size": …}`),
+    /// with the underscored `texture_width` description, in the new format.
+    const PER_FACE: &str = r#"{"format_version":"1.12.0","minecraft:geometry":[
+        {"description":{"texture_width":128,"texture_height":128},
+         "bones":[{"name":"ear","cubes":[
+            {"origin":[0,0,0],"size":[2,4,1],
+             "uv":{"north":{"uv":[46,72],"uv_size":[2,4]},
+                   "south":{"uv":[50,72],"uv_size":[2,4]},
+                   "up":{"uv":[46,70],"uv_size":[2,1]}}}]}]}]}"#;
+
+    #[test]
+    fn a_per_face_uv_cube_takes_its_own_rects_and_hides_the_rest() {
+        let layer = parse_geometry(PER_FACE).unwrap();
+        assert_eq!((layer.texture_width, layer.texture_height), (128, 128));
+        let ear = layer.bake_root().get_child("ear").unwrap();
+        // North, south and up only; the other three faces are hidden.
+        assert_eq!(ear.polygons.len(), 3);
+        let north = &ear.polygons[1]; // bake 的面序: down, up, west, north, east, south
+        // North's rect is (46, 72)–(48, 76) of a 128×128 texture.
+        assert!((north.vertices[0].u * 128.0 - 48.0).abs() < 1e-4);
+        assert!((north.vertices[0].v * 128.0 - 72.0).abs() < 1e-4);
+        assert!((north.vertices[2].u * 128.0 - 46.0).abs() < 1e-4);
+        assert!((north.vertices[2].v * 128.0 - 76.0).abs() < 1e-4);
     }
 }

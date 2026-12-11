@@ -165,6 +165,11 @@ pub struct CubeDefinition {
     pub tex_scale: [f32; 2],
     /// The faces it has, in [`Direction::ALL`]'s order; all six for most.
     pub visible_faces: [bool; 6],
+    /// Per-face texture rects, in [`Direction::ALL`]'s order, each
+    /// `[u0, v0, u1, v1]` in texels; None keeps the box-UV layout from
+    /// `tex_coord`. A hidden face is marked by `visible_faces` instead.
+    #[serde(default)]
+    pub face_uv: Option<[[f32; 4]; 6]>,
 }
 
 /// `CubeListBuilder`: the boxes of one part, each placed on the texture from
@@ -256,6 +261,23 @@ impl CubeListBuilder {
         self
     }
 
+    /// A box whose faces each take their own texture rect, in
+    /// [`Direction::ALL`]'s order, each `[u0, v0, u1, v1]` in texels; the
+    /// all-zero rect hides that face (a bedrock per-face-UV cube).
+    pub fn add_box_face_uv(
+        mut self,
+        origin: [f32; 3],
+        size: [f32; 3],
+        grow: CubeDeformation,
+        face_uv: [[f32; 4]; 6],
+    ) -> Self {
+        let mut cube = cube(origin, size, grow, self.mirror, [0, 0]);
+        cube.face_uv = Some(face_uv);
+        cube.visible_faces = face_uv.map(|r| r != [0.0, 0.0, 0.0, 0.0]);
+        self.cubes.push(cube);
+        self
+    }
+
     /// The boxes added so far (`getCubes`).
     pub fn cubes(&self) -> &[CubeDefinition] {
         &self.cubes
@@ -277,6 +299,7 @@ fn cube(
         tex_coord,
         tex_scale: [1.0, 1.0],
         visible_faces: [true; 6],
+        face_uv: None,
     }
 }
 
@@ -331,6 +354,18 @@ impl CubeDefinition {
             if !shown {
                 continue;
             }
+            // A per-face cube takes its own rect; a box-UV cube the layout's.
+            let (ua, va, ub, vb) = match self.face_uv {
+                Some(rects) => {
+                    let i = Direction::ALL
+                        .iter()
+                        .position(|d| *d == direction)
+                        .unwrap_or(0);
+                    let r = rects[i];
+                    (r[0], r[1], r[2], r[3])
+                }
+                None => (ua, va, ub, vb),
+            };
             // `Polygon`'s remap: right top, left top, left bottom, right bottom.
             let uv = [(ub, va), (ua, va), (ua, vb), (ub, vb)];
             let mut vertices = std::array::from_fn(|k| ModelVertex {
