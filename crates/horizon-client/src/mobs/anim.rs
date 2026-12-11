@@ -914,6 +914,14 @@ fn vanilla_setup(
     p: &mut Poses,
     w_anims: &HashMap<String, super::keyframes::Animation>,
 ) {
+    // A bedrock-rendered type's bones belong to its geometry, not the
+    // template species' rig: the wolf's `anim` would drive whichever bones
+    // share its names (`head`, `body`, a `tail`) with wolf angles — the
+    // maid's head pinned down, her tails whirling, her body rolled. The
+    // baked skeleton poses as its author wrote it.
+    if super::bedrock::selected(&m.kind.id).is_some() {
+        return;
+    }
     if super::body_anim::anim(m, s, p, w_anims) {
         return;
     }

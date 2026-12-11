@@ -41,7 +41,11 @@ fn registry() -> &'static RwLock<HashMap<String, KindModels>> {
 
 /// The model a type draws (`starling.setEntityModel`'s choice), the spec's
 /// `default` entry until something switches.
-fn selected(kind: &str) -> Option<usize> {
+/// Whether the type draws its body with a bedrock model (`render`), and
+/// which model it currently shows: the vanilla rig's posing (the template
+/// species' `anim`, which drives bones by name) must not touch the baked
+/// skeleton.
+pub(crate) fn selected(kind: &str) -> Option<usize> {
     let models = registry()
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -255,28 +259,45 @@ pub fn parse_geometry(json: &str) -> Result<LayerDefinition, String> {
     // Bones may list a child before its parent: add the ones whose parent is
     // placed until the rest stop moving. A bone that never places has a
     // parent that doesn't exist, or rides a cycle with its neighbours.
-    let mut placed: HashMap<String, PartId> = HashMap::new();
-    let mut remaining: Vec<Bone> = bones;
-    while !remaining.is_empty() {
-        let mut next = Vec::new();
-        let placed_before = placed.len();
-        for bone in remaining {
-            let parent = match bone.parent.as_deref() {
-                None => mesh.root(),
-                Some(parent) => match placed.get(parent) {
-                    Some(&at) => at,
-                    None => {
-                        next.push(bone);
-                        continue;
+        let mut placed: HashMap<String, PartId> = HashMap::new();
+        let mut pivots: HashMap<String, [f32; 3]> = HashMap::new();
+        let mut remaining: Vec<Bone> = bones;
+        while !remaining.is_empty() {
+            let mut next = Vec::new();
+            let placed_before = placed.len();
+            for bone in remaining {
+                let parent = match bone.parent.as_deref() {
+                    None => mesh.root(),
+                    Some(parent) => match placed.get(parent) {
+                        Some(&at) => at,
+                        None => {
+                            next.push(bone);
+                            continue;
+                        }
+                    },
+                };
+                if placed.contains_key(&bone.name) {
+                    return Err(format!("bone {} is named twice", bone.name));
+                }
+                let pivot = bone.pivot.unwrap_or([0.0, 0.0, 0.0]);
+                // A root's parent is the engine frame's own origin, so its
+                // offset is the pivot placed outright; a child's is its
+                // pivot placed minus its parent's pivot placed.
+                let offset = match bone.parent.as_deref() {
+                    None => frame(pivot),
+                    Some(parent) => {
+                        offset_from(pivot, pivots.get(parent).copied().unwrap_or([0.0; 3]))
                     }
-                },
-            };
-            if placed.contains_key(&bone.name) {
-                return Err(format!("bone {} is named twice", bone.name));
+                };
+                let at = mesh.add_or_replace_child(
+                    parent,
+                    &bone.name,
+                    bone_cubes(&bone, pivot),
+                    pose(&bone, offset),
+                );
+                placed.insert(bone.name.clone(), at);
+                pivots.insert(bone.name, pivot);
             }
-            let at = mesh.add_or_replace_child(parent, &bone.name, bone_cubes(&bone), pose(&bone));
-            placed.insert(bone.name, at);
-        }
         // The rest never placed: a missing parent, or a cycle.
         if placed.len() == placed_before {
             let names: Vec<String> = next.iter().map(|bone| bone.name.clone()).collect();
@@ -287,32 +308,68 @@ pub fn parse_geometry(json: &str) -> Result<LayerDefinition, String> {
     Ok(LayerDefinition::create(mesh, texture_width, texture_height))
 }
 
-/// A bone's pose: its pivot (the joint its cubes and children turn about) and
-/// its rotation in radians, from the JSON's degrees.
-fn pose(bone: &Bone) -> PartPose {
-    let pivot = bone.pivot.unwrap_or([0.0, 0.0, 0.0]);
+/// An absolute bedrock point in the engine's model frame: the engine's
+/// model space is vanilla Java's (y down, the ground at 24), a bedrock
+/// geometry's is y up with the ground at 0 — so y flips about the ground
+/// line. x and z carry over: bedrock entities face -z and keep their left
+/// bones at +x, exactly the java models' conventions (villager nose at
+/// -z, leftArm at +5).
+fn frame(p: [f32; 3]) -> [f32; 3] {
+    [p[0], 24.0 - p[1], p[2]]
+}
+
+/// A part's offset from its parent's origin: the pivots' placed points
+/// differ (bedrock pivots are absolute in model space; the engine's parts
+/// pose relative to their parent, so a child's pivot must be relative).
+/// Roots take `frame(pivot)` outright (their parent is the frame origin).
+fn offset_from(pivot: [f32; 3], parent_pivot: [f32; 3]) -> [f32; 3] {
+    let a = frame(pivot);
+    let b = frame(parent_pivot);
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+/// A cube's corner in its bone's local space: the bone's pivot is the local
+/// origin, so the placed point of the cube minus the placed point of the
+/// pivot — only y's sign flips (`placed`'s ground-line offset cancels).
+/// A bedrock box's origin is its bottom corner (it grows up), the engine's
+/// its top corner (it grows down): the y origin takes the box's top.
+fn cube_local(pivot: [f32; 3], origin: [f32; 3], size: [f32; 3]) -> [f32; 3] {
+    [
+        origin[0] - pivot[0],
+        pivot[1] - origin[1] - size[1],
+        origin[2] - pivot[2],
+    ]
+}
+
+/// A bone's pose: its pivot (the joint its cubes and children turn about)
+/// already placed and made relative to its parent, and its rotation in
+/// radians. The angle signs: the y flip makes the frame left-handed
+/// (x, z carried over), so a bedrock rotation about x or z negates, and
+/// one about y (whose axis the flip moves) keeps its sign.
+fn pose(bone: &Bone, offset: [f32; 3]) -> PartPose {
     let rotation = bone.rotation.unwrap_or([0.0, 0.0, 0.0]);
     PartPose::offset_and_rotation(
-        pivot[0],
-        pivot[1],
-        pivot[2],
-        rotation[0].to_radians(),
+        offset[0],
+        offset[1],
+        offset[2],
+        -rotation[0].to_radians(),
         rotation[1].to_radians(),
-        rotation[2].to_radians(),
+        -rotation[2].to_radians(),
     )
 }
 
 /// A bone's boxes, each at its own place on the texture (box UV or per-face).
-fn bone_cubes(bone: &Bone) -> CubeListBuilder {
+fn bone_cubes(bone: &Bone, pivot: [f32; 3]) -> CubeListBuilder {
     let mut cubes = CubeListBuilder::create();
     for cube in &bone.cubes {
         let grow = cube
             .inflate
             .map(CubeDeformation::new)
             .unwrap_or(CubeDeformation::NONE);
+        let origin = cube_local(pivot, cube.origin, cube.size);
         cubes = cubes.set_mirror(cube.mirror);
         cubes = match &cube.uv {
-            CubeUv::Box(uv) => cubes.add_box_at(cube.origin, cube.size, grow, *uv),
+            CubeUv::Box(uv) => cubes.add_box_at(origin, cube.size, grow, *uv),
             CubeUv::Faces(faces) => {
                 // Direction::ALL's order: down, up, north, south, west, east.
                 // A face the JSON omits gets the all-zero rect, which hides it.
@@ -334,7 +391,7 @@ fn bone_cubes(bone: &Bone) -> CubeListBuilder {
                         face.uv[1] + face.uv_size[1],
                     ];
                 }
-                cubes.add_box_face_uv(cube.origin, cube.size, grow, rects)
+                cubes.add_box_face_uv(origin, cube.size, grow, rects)
             }
         };
     }
@@ -428,13 +485,29 @@ mod tests {
         assert_eq!((layer.texture_width, layer.texture_height), (128, 128));
         let part = layer.bake_root();
         let head = part.get_child("head").unwrap();
-        // Degrees to radians.
-        assert!((head.x_rot - 30f32.to_radians()).abs() < 1e-6);
+        // The pivot placed in the engine frame: bedrock y 18 (up from the
+        // ground) is engine y 6 (down from the frame's top).
+        assert_eq!([head.x, head.y, head.z], [0.0, 6.0, 0.0]);
+        // Degrees to radians, x and z negated by the y flip (y keeps).
+        assert!((head.x_rot + 30f32.to_radians()).abs() < 1e-6);
+        assert!((head.y_rot - 10f32.to_radians()).abs() < 1e-6);
+        assert!((head.z_rot + 10f32.to_radians()).abs() < 1e-6);
+        // The head box in the bone's local space: a java-style cube over
+        // the pivot (-4, -8, -4), spanning y -8..0 (engine abs -2..6).
+        let min_y = head
+            .polygons
+            .iter()
+            .flat_map(|p| p.vertices.iter())
+            .map(|v| v.pos[1])
+            .fold(f32::MAX, f32::min);
+        assert!((min_y + 8.0).abs() < 1e-5);
         // Two cubes, the flat sheet first (bone order), the mirrored one's
         // faces carry the mirror's winding (its vertices reversed in bake).
         assert_eq!(head.polygons.len(), 6 + 6);
-        // The child before its parent placed after it.
-        assert!(head.get_child("blink").is_some());
+        // The child before its parent placed after it: a root bone's
+        // child, its offset relative to the head's pivot.
+        let blink = head.get_child("blink").unwrap();
+        assert_eq!([blink.x, blink.y, blink.z], [0.0, 18.0, 0.0]);
     }
 
     #[test]
@@ -481,4 +554,30 @@ mod tests {
         assert!((north.vertices[2].u * 128.0 - 46.0).abs() < 1e-4);
         assert!((north.vertices[2].v * 128.0 - 76.0).abs() < 1e-4);
     }
+
+#[test]
+fn real_maid_models_sit_in_the_vanilla_frame() {
+    for f in ["wine_fox_taisho.json", "wine_fox_maid.json"] {
+        let layer = parse_geometry(&include_str!(f).unwrap()).unwrap();
+        let part = layer.bake_root();
+        // Every vertex in world-ish terms: walk the tree, accumulate offsets.
+        fn bounds(p: &ModelPart, off: [f32; 3]) -> (f32, f32) {
+            let o = [off[0] + p.x, off[1] + p.y, off[2] + p.z];
+            let mut lo = f32::MAX; let mut hi = f32::MIN;
+            for poly in &p.polygons { for v in &poly.vertices {
+                let y = o[1] + v.pos[1];
+                lo = lo.min(y); hi = hi.max(y);
+            }}
+            for (_, c) in p.children() { let (a, b) = bounds(c, o); lo = lo.min(a); hi = hi.max(b); }
+            (lo, hi)
+        }
+        let (lo, hi) = bounds(&part, [0.0; 3]);
+        println!("{} ground={:.1} top={:.1}", name, lo, hi);
+        // The feet's vertices sit on the ground line (24); the rest of the
+        // body stands above it (smaller engine y), the fox tails' tips
+        // highest. (Rotations ignored: bounds are rough.)
+        assert!((hi - 24.0).abs() < 0.5, "feet on the ground line");
+        assert!(lo > -60.0 && lo < 0.0, "body above the ground line");
+    }
+}
 }
