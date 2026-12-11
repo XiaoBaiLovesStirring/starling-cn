@@ -719,6 +719,14 @@ pub(super) fn summonable_entities(
     // content mods' thrown types.
     let thrown = horizon_client::projectiles::thrown_types().iter();
     summonable.extend(thrown.map(|t| t.id.to_owned()));
+    // content mods' living types too (a wolf-template maid and friends):
+    // the command registries read vanilla's `entity-types.json`, whose rows
+    // never carry a mod's types, so `/summon` refused them otherwise.
+    summonable.extend(
+        horizon_client::lan::tracking::templates()
+            .iter()
+            .map(|t| t.0.to_owned()),
+    );
     summonable.sort();
     summonable.dedup();
     summonable
@@ -877,7 +885,29 @@ impl Game<'_> {
             types.push("minecraft:player".into());
             types.sort();
         }
+        // The content mods' living types too: `resource_ids` reads the
+        // vanilla resources root, whose `entity-types.json` never carries a
+        // mod's rows, so the `entity_type` resource argument refused them.
+        types.extend(
+            horizon_client::lan::tracking::templates()
+                .iter()
+                .map(|t| t.0.to_owned()),
+        );
+        types.sort();
         reg.entity_types = types;
+        // `ids("minecraft:entity_type")` reads `by_registry` first, so the
+        // mods' living types join it too (the export's entry lists vanilla
+        // alone).
+        let entry = reg
+            .by_registry
+            .entry("minecraft:entity_type".to_owned())
+            .or_default();
+        for id in horizon_client::lan::tracking::templates().iter().map(|t| t.0) {
+            if !entry.ids.iter().any(|known| known == id) {
+                entry.ids.push(id.to_owned());
+            }
+        }
+        entry.ids.sort();
         // The mob effect registry: every effect `/effect` and the
         // `mob_effect` resource arguments accept.
         reg.effects = horizon_client::brewing::all_effects()
